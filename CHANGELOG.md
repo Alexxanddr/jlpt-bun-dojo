@@ -4,6 +4,9 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Preserve first-try accuracy when a learner uses the separate retry button.
+- Report target disagreements and missing verdicts by case ID in the grading benchmark.
+
 - Highlight the priority fragment, minimal edit, and reason in Italian and English feedback.
   Explain valid variants, distinguish optional style and ambiguous prompts, and show when
   correct Japanese misses the practice goal.

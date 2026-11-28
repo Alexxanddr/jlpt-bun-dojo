@@ -1,4 +1,18 @@
-# Validation — 2026-10-22
+# Integrated session validation — 2026-11-28
+
+| Check | Result |
+| --- | --- |
+| `make check` | Ruff and mypy passed. All 84 pytest cases passed with one upstream Starlette deprecation warning. |
+| `make check-ui` | All 16 Node and Chromium tests passed, including the real FastAPI mobile flow with a scripted evaluator. |
+| Dependency locks and audits | Frozen Python sync, npm clean install, pip-audit and npm audit passed after updating the transitive opentelemetry-api lock to 1.45.2. |
+| Bundled manifest | Checksum verification and import passed for all four sources on a disposable database. |
+| Deployment artifacts | Default and MCP images built. Both Compose configurations validated without resolving a private env file. Kustomize rendered four objects, including a single-replica Deployment. |
+| Runtime smoke | The default image served health and created an exercise through the in-process HTTP test client with UID 10001, read-only root, temporary writable data and dropped capabilities. |
+
+Corpus denominators, disagreement IDs and the unavailable fixed model are recorded
+in [the evaluation report](docs/EVALS.md#integrated-session-validation-on-2026-11-28).
+
+## Archived validation — 2026-10-22
 
 Tests used the administrator's `.env` without printing credentials. Live study
 attempts were stored in separate disposable smoke-test databases/volumes, not the

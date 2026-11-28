@@ -95,3 +95,35 @@ failed with `provider_failed` because the configured local endpoint was unavaila
 Neither class has a measured error rate. No authorized cloud quota was supplied
 for a substitute run. Re-run both revisions on the fixed profile when the model is
 available.
+
+### Integrated session validation on 2026-11-28
+
+The same corpus (SHA-256 `69e310980bdaba83a5939e2581461c95fe033e1bb4efee34d426c3f5cb3017e4`)
+and fixed profile yielded `provider_failed` for every case on the baseline
+(`589153d`) and the integrated candidate. Both runs had 38/38 calls without a
+verdict and 0/0 scored for each of the three error rates. All 38 case IDs were
+affected. No authorized cloud quota was supplied. A linguistic before/after
+comparison remains open.
+
+The scripted evaluator in `tests/test_grading_benchmark.py` exercises reporting
+and local overrides. Case numbers below are one-based indices within each contrast.
+
+| Scripted outcome | Count | Cases |
+| --- | ---: | --- |
+| Valid answer rejected | 2/21 completed valid answers | time #1 in IT and EN |
+| Invalid answer accepted | 14/16 completed invalid answers | destination #3 and past, negative, time, location, quantity, demonstrative #2 in IT and EN |
+| Target judgment incorrect | 2/8 completed target-labeled answers | off-target-request #2 in IT and EN |
+| No translation verdict | 1/38 submissions | negative #1 in IT |
+
+The runner includes exact case IDs under `disagreements`. Target scoring requires
+both a proposed target label and a boolean target verdict. The 30 unlabeled cases
+do not contribute to that denominator.
+
+`make check` upgrades a SQLite backup of a populated synthetic migration-003 database
+twice and verifies history, journal, attempts, hints, review state and foreign keys.
+`make check-ui` also starts a disposable FastAPI instance using the locked Python
+environment. A mobile Chromium viewport exercises three requested goals across IT
+and EN: provider failure, rejected first answer, hint, successful revision, reload
+and a second tab. It checks the first-try score and the separate recovery count.
+Playwright inserts committed Japanese text through its keyboard API. Physical IME
+composition and live provider feedback require separate testing.

@@ -48,13 +48,22 @@ async def benchmark():
                 row["seconds"] = round(time.monotonic() - started, 3)
                 rows.append(row)
     summary = {}
-    for expected, name in [(True, "valid_rejected"), (False, "invalid_accepted")]:
-        scored = [r for r in rows if r["expected"] == expected and "accepted" in r]
-        errors = sum(r["accepted"] != expected for r in scored)
-        summary[name] = {"errors": errors, "scored": len(scored), "rate": errors / len(scored) if scored else None}
+    disagreements = {}
+
+    def measure(name, scored, mismatch):
+        ids = [r["id"] for r in scored if mismatch(r)]
+        disagreements[name] = ids
+        summary[name] = {"errors": len(ids), "scored": len(scored), "rate": len(ids)/len(scored) if scored else None}
+
+    completed = [r for r in rows if "accepted" in r]
+    measure("valid_rejected", [r for r in completed if r["expected"]], lambda r: not r["accepted"])
+    measure("invalid_accepted", [r for r in completed if not r["expected"]], lambda r: r["accepted"])
+    targeted = [r for r in completed if r["expected_uses_target"] is not None and isinstance(r["uses_target"], bool)]
+    measure("target_incorrect", targeted, lambda r: r["uses_target"] != r["expected_uses_target"])
+    measure("no_verdict", rows, lambda r: "accepted" not in r)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     return dict(revision=revision, config=config, corpus_sha256=hashlib.sha256(CASES.read_bytes()).hexdigest(),
-                provider_errors=sum("error" in r for r in rows), summary=summary, cases=rows)
+                provider_errors=sum("error" in r for r in rows), summary=summary, disagreements=disagreements, cases=rows)
 
 
 if __name__ == "__main__":

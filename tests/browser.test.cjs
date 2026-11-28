@@ -77,8 +77,8 @@ test('priority feedback, a correction attempt and the next sentence remain disti
   const page = await setup(t);
   const answer = '家に本を読みます。';
   const priority = {fragment:'に',replacement:'で',reason:'Home is where the reading happens.',intended_meaning:null};
-  const first = {...result,accepted:false,ai:{...result.ai,priority,valid_variants:[]}};
-  const retry = {...result,retry_of:'first',ai:{...result.ai,
+  const first = {...result,sentence_id:'s1',accepted:false,ai:{...result.ai,priority,valid_variants:[]}};
+  const retry = {...result,sentence_id:'s1',retry_of:'first',ai:{...result.ai,
     prompt_ambiguity:'The source does not specify who is reading.',
     optional_style:'Add the subject for emphasis.',
     valid_variants:[{sentence:'家で本を読みます。',reason:'で marks where the reading happens.'}]}};
@@ -104,6 +104,8 @@ test('priority feedback, a correction attempt and the next sentence remain disti
   await page.locator('#answer').fill('家で本を読みます。');
   await page.locator('#grade').click();
   await page.locator('#retry-label').waitFor();
+  assert.match(await page.locator('#session-score').textContent(), /0 out of 1/);
+  assert.match(await page.locator('#session-outcomes').textContent(), /1 recovered/);
   assert.equal(await page.locator('#verdict').textContent(),'Correct Japanese · retry the goal');
   assert.match(await page.locator('#variants').textContent(),/で marks where/);
   await page.locator('#ui-language').selectOption('it');
@@ -418,4 +420,71 @@ test('session score counts distinct first verdicts and keeps recoveries separate
     await submit('学生です。');
   }
   assert.match(await score.textContent(), /10 su 10 · 100%/);
+});
+
+test('mobile focused practice keeps the first verdict across correction and reload', async t => {
+  const {spawn} = require('node:child_process');
+  const {createInterface} = require('node:readline');
+  const {once} = require('node:events');
+  const server = spawn('uv', ['run', '--frozen', 'python', '-m', 'tests.browser_fixture'],
+    {stdio:['ignore','pipe','inherit']});
+  const closed = once(server, 'exit');
+  t.after(async () => { server.kill(); await closed; });
+  const [origin] = await Promise.race([once(createInterface({input:server.stdout}), 'line'),
+    closed.then(() => { throw Error('Trainer exited before startup'); })]);
+  const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? {channel:process.env.PLAYWRIGHT_CHANNEL} : {});
+  t.after(() => browser.close());
+  for (const [language, request, level] of [['it','particelle','easy'], ['en','4–5 particles','standard'],
+    ['it','こ・そ・あ・ど','easy']]) {
+    const context = await browser.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('#practice').waitFor();
+    await page.locator('#ui-language').selectOption(language);
+    await page.locator('#session-options > summary').click();
+    await page.locator('#source-language').selectOption(language);
+    await page.locator('#goal-request').fill(request);
+    await page.locator('#difficulty').selectOption(level);
+    await page.locator('#next-exercise').click();
+    await page.locator('#active-goal').waitFor();
+    const goal = await page.locator('#active-goal-text').textContent();
+    const score = page.locator('#session-score');
+    assert.match(await score.textContent(), /Nessuna|No sentences/i);
+    const answer = page.locator('#answer');
+    const submit = async value => {
+      await answer.focus();
+      await answer.press('ControlOrMeta+a');
+      await page.keyboard.insertText(value);
+      await answer.press('Tab');
+      const response = page.waitForResponse(r => r.url().endsWith('/api/answers'));
+      await page.locator('#grade').press('Enter');
+      return (await response).status();
+    };
+    assert.equal(await submit('失敗'), 502);
+    assert.equal(await answer.inputValue(), '失敗');
+    assert.equal(await submit('学校にに行きます。'), 200);
+    await page.locator('#feedback').waitFor();
+    const firstScore = await score.textContent();
+    assert.match(firstScore, /0 (su|out of) 1 · 0%/);
+    await page.locator('#hint').click();
+    await page.waitForFunction(() => document.getElementById('hint-text').textContent.length > 0);
+    const reference = (await page.locator('#hint-text').innerText()).split(' / ')[0];
+    assert.equal(await submit(reference), 200);
+    await page.waitForFunction(() => document.querySelector('#feedback').dataset.accepted === 'true');
+    await page.reload();
+    await page.locator('#feedback').waitFor();
+    assert.equal(await page.locator('#active-goal-text').textContent(), goal);
+    assert.equal(await page.locator('#verdict').innerText(), language === 'it'
+      ? 'Traduzione corretta e naturale' : 'Correct and natural translation');
+    assert.equal(await score.textContent(), firstScore);
+    assert.match(await page.locator('#session-outcomes').textContent(), /1 recuperat|1 recover/i);
+    assert.equal(await answer.inputValue(), reference);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const tab = await context.newPage();
+    await tab.goto(origin);
+    await tab.locator('#practice').waitFor();
+    assert.match(await tab.locator('#session-score').textContent(), /Nessuna|No sentences/i);
+    assert.equal(await tab.locator('#active-goal').isVisible(), false);
+    await context.close();
+  }
 });

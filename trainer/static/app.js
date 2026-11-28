@@ -515,9 +515,9 @@ $('answer-form').onsubmit=e=>{e.preventDefault();
       const examples = new Map(findings.map(({code, value}) => [JSON.stringify([code, value]), [code, value]]));
       sentences[id] = {exercise: current.id, first: result.accepted, correct: result.accepted,
         targeted, hinted, findings: [...examples.values()]};
-    } else if (sentences[id] && (result.retry_of === sentences[id].exercise ||
+    } else if (sentences[id] && !sentences[id].first && !sentences[id].revised && (result.retry_of === sentences[id].exercise ||
                request.attempt === 2 && sentences[id].exercise === current.id)) {
-      Object.assign(sentences[id], {correct: result.accepted, targeted, hinted: sentences[id].hinted || hinted});
+      Object.assign(sentences[id], {correct: result.accepted, targeted, hinted: sentences[id].hinted || hinted, revised: true});
     }
     renderGoalSummaries();
     saveGoalRun();
