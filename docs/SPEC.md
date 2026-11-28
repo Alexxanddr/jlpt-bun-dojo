@@ -13,7 +13,8 @@ It is practice software, not an official certification or a complete N5 syllabus
    reviewed local sentence, or request an AI sentence at easy, standard, or challenging
    difficulty. Easy is short/single-clause; standard is natural; challenging combines
    two N5 ideas while remaining in local scope.
-   An optional Italian or English goal in new or targeted practice enables AI generation.
+   An optional Italian or English goal in new or targeted practice selects a compatible reviewed
+   sentence or generates one on demand.
    The browser previews an editable interpretation before starting. A particle goal defaults
    to four or five occurrences in one sentence with repetitions allowed. A distinct-particle
    goal requires a different form for every occurrence. A こ・そ・あ・ど goal requires a
@@ -43,7 +44,7 @@ It is practice software, not an official certification or a complete N5 syllabus
 
 - Reviewed prompts can be filtered by category; missing filters/reviews return no exercise.
 - A missing IT/EN translation is generated from the stored Japanese reference.
-- AI generation is valid only for free or targeted modes. Targeted mode always generates.
+- AI generation is valid only for free or targeted modes. Targeted mode without a goal always generates.
 - Every reference in focused practice must satisfy the confirmed goal. Synchronized,
   compatible N5 weaknesses are optional in focused practice. Feedback reports whether the
   answer met the goal separately from translation acceptance.

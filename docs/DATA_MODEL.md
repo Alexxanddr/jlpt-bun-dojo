@@ -30,11 +30,11 @@ as `REAL`. JSON shapes are application contracts rather than SQLite constraints.
 ## Seed and import
 
 `seed.json` contains arrays `grammar`, `sentences`, `vocabulary`, and `kanji`.
-It currently has 24 reviewed grammar rows, 24 original bilingual sentences, 172
+It currently has 24 reviewed grammar rows, 27 original bilingual sentences, 172
 starter vocabulary strings, and 116 starter kanji. Migration 004 adds two teaching points
 used by focused generation. `INSERT OR IGNORE` makes startup
 seeding additive and preserves user history. The bundled manifest then imports four
-verified sources, producing 26 total sentences, 1,094 dictionary records, and 115
+verified sources, producing 29 total sentences, 1,094 dictionary records, and 115
 KANJIDIC records in the tested database. Formats, hashes, licenses, TSV rules, and
 rebuild steps are authoritative in [DATA_SOURCES.md](../DATA_SOURCES.md).
 

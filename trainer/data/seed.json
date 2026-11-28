@@ -433,6 +433,33 @@
       "refs": [
         "九時から五時まで働きます。"
       ]
+    },
+    {
+      "id": "seed-easy-school",
+      "grammar_id": "particle-practice",
+      "it": "Vado a scuola con un amico in autobus.",
+      "en": "I go to school by bus with a friend.",
+      "refs": [
+        "私はともだちとバスで学校に行きます。"
+      ]
+    },
+    {
+      "id": "seed-standard-bakery",
+      "grammar_id": "particle-practice",
+      "it": "Il sabato compro il pane al negozio con mia madre.",
+      "en": "On Saturdays I buy bread at the shop with my mother.",
+      "refs": [
+        "どようびに母と店でパンを買います。"
+      ]
+    },
+    {
+      "id": "seed-challenging-tea",
+      "grammar_id": "particle-practice",
+      "it": "Torno a casa in autobus e bevo un tè con mia madre.",
+      "en": "I go home by bus and have tea with my mother.",
+      "refs": [
+        "バスでうちに帰って母とお茶を飲みます。"
+      ]
     }
   ],
   "vocabulary": [

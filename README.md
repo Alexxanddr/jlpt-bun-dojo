@@ -194,12 +194,13 @@ flowchart LR
 
 Deterministic findings and probabilistic AI advice stay separate. Missing vocabulary
 is a dataset scope limitation, not proof that valid Japanese is wrong. All generated
-reference variants are checked before saving. The generator gets one corrective retry
-for wrong language, missing weakness targets, or out-of-scope vocabulary.
+reference variants are checked before saving. The generator has two attempts, or three for focused, targeted or challenging exercises.
+Focused practice reuses compatible reviewed sentences and checks generated translations
+against the source meaning and difficulty before showing them.
 
 ## Data and attribution
 
-The bundled starter data contains 24 reviewed grammar points, 24 original bilingual
+The bundled starter data contains 24 reviewed grammar points, 27 original bilingual
 prompts, 2 attributed bilingual Tatoeba pairs, 1,094 JMdict subset entries, 115
 KANJIDIC2 subset entries, and Tanos-derived N5 mappings.
 

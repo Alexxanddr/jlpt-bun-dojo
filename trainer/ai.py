@@ -8,8 +8,8 @@ from pydantic import BaseModel, ValidationError
 
 from trainer.grading import deterministic, render_n5_reference
 from trainer.language import matches_language
-from trainer.models import Evaluation, Generated, PracticeGoal, Settings
-from trainer.practice_goal import goal_progress
+from trainer.models import Evaluation, ExerciseReview, Generated, PracticeGoal, Settings
+from trainer.practice_goal import LEVELS, focused_prompt
 from trainer.tokenizer import tokenize
 
 logger = logging.getLogger(__name__)
@@ -104,7 +104,8 @@ class AIClient:
         raise AssertionError("unreachable")
 
     async def generate(self, language, grammar, context, reference=None, difficulty="standard",
-                       allowed_kanji="", allowed_vocabulary=None, goal: PracticeGoal | None = None) -> Generated:
+                       allowed_kanji="", allowed_vocabulary=None, goal: PracticeGoal | None = None,
+                       demonstrative=None, recent_refs=()) -> Generated:
         language_name = {"it": "Italian", "en": "English"}[language]
         issues: list[dict] = []
         error_code = "generated_wrong_language"
@@ -116,7 +117,8 @@ class AIClient:
             "Count particle occurrences in one sentence, including repeated forms unless distinct is true. "
             "When distinct is true, every particle occurrence must have a different form. "
             "When demonstratives is true, use a Japanese こ・そ・あ・ど demonstrative, and make the intended "
-            "reference (near the speaker, near the listener, distant, or a question) clear in the prompt. "
+            "reference clear with this/that/which or here/there/where (or Italian equivalents). "
+            "Use requested_demonstrative in every reference. The app supplies the pointing context. "
             "Prioritize the goal over difficulty and weakness targets. Use a weakness only if it fits."
             if goal else
             " When weaknesses contain vocabulary or kanji targets, use at least one in every Japanese reference."
@@ -125,8 +127,8 @@ class AIClient:
             result = await self.structured("generation", Generated,
                 f"The prompt field MUST be written entirely in {language_name}, never another language. "
                 "Create one Japanese JLPT N5 writing exercise. "
-                "Respect difficulty: easy is a short single-clause sentence, standard is a natural sentence, "
-                "challenging combines two N5 ideas while staying strictly within N5. "
+                f"{LEVELS[difficulty]} Never add filler to meet a count. "
+                "Change situation and vocabulary from recent references. "
                 "Use only elementary N5 vocabulary and the given grammar. Give Japanese references accepting "
                 "natural variants. The prompt field contains ONE source-language sentence. EVERY references item "
                 "must be a Japanese-only translation of that SAME sentence, never a different example. "
@@ -140,7 +142,8 @@ class AIClient:
                 {"language": language_name, "difficulty": difficulty, "grammar": grammar,
                  "weaknesses": context, "reference": reference,
                  "allowed_kanji": allowed_kanji, "allowed_vocabulary": allowed_vocabulary,
-                 "validation_issues": issues, **({"practice_goal": goal.model_dump()} if goal else {})})
+                 "validation_issues": issues, **({"practice_goal": goal.model_dump(),
+                    "requested_demonstrative": demonstrative, "recent_references": recent_refs} if goal else {})})
             generated = Generated.model_validate(result)
             if not matches_language(generated.prompt, language):
                 error_code = "generated_wrong_language"
@@ -169,11 +172,25 @@ class AIClient:
                     issues = [{"code": error_code, "targets": targets}]
                     continue
             if goal:
-                progress = [goal_progress(goal, tokenize(ref)) for ref in generated.references]
-                if not all(item["met"] for item in progress):
+                prompt, issues = focused_prompt(goal, generated.prompt, generated.references, language,
+                                               demonstrative, recent_refs)
+                if issues:
                     error_code = "generated_missed_goal"
-                    issues = [{"code": error_code, **item} for item in progress if not item["met"]]
                     continue
+                review = await self.structured("generation", ExerciseReview,
+                    "Review this N5 writing exercise. Every reference must be natural elementary Japanese "
+                    "translating the same source sentence. Parenthesized context is not translated. "
+                    "Check the situation actually motivates the demonstrative and all intended details. "
+                    "Check the difficulty profile, allowing extra details needed for an explicit goal. "
+                    "Return the first applicable problem, or ready.", {
+                        "prompt": prompt, "references": generated.references, "profile": LEVELS[difficulty],
+                        "goal": goal.model_dump(), "demonstrative": demonstrative})
+                verdict = ExerciseReview.model_validate(review).verdict
+                if verdict != "ready":
+                    error_code = "generated_missed_goal"
+                    issues = [{"code": verdict}]
+                    continue
+                generated.prompt = prompt
             return generated
         raise AIError(error_code)
 
@@ -181,6 +198,7 @@ class AIClient:
         result = await self.structured("evaluation", Evaluation,
             "Evaluate a Japanese N5 translation for grammar, vocabulary, register and intent (0..100). "
             "All explanations and suggestions MUST use the given source language (it=Italian, en=English). "
+            "Parenthesized pointing context sets the scene and does not need translating. "
             "Accept omitted pronouns, natural word order, kana, synonyms and valid alternative translations. "
             "Lemma similarity is evidence, never an exact-match pass/fail. Only the supplied deterministic "
             "findings are certain. Do not invent certain errors: any additional concerns about particles, "

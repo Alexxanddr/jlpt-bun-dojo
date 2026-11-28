@@ -4,6 +4,9 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Rotate twelve demonstratives with bilingual pointing cues, reuse compatible reviewed
+  exercises by difficulty, and check generated prompts and translations before display.
+
 - Add editable practice goals in Italian and English for particles and こ・そ・あ・ど
   demonstratives. Resume the current goal after reload and keep summaries when changing
   or ending focused sessions.

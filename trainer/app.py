@@ -18,7 +18,14 @@ from trainer.db import connect, initialize
 from trainer.grading import deterministic, sm2
 from trainer.mcp_client import all_weaknesses, n5_weaknesses, study_weaknesses
 from trainer.models import AnswerRequest, ExerciseRequest, PracticeGoal, Settings
-from trainer.practice_goal import compatible_weaknesses, goal_progress, used_weaknesses
+from trainer.practice_goal import (
+    REVIEWED,
+    compatible_weaknesses,
+    focused_prompt,
+    goal_progress,
+    next_demonstrative,
+    used_weaknesses,
+)
 from trainer.tokenizer import tokenize
 
 logger = logging.getLogger(__name__)
@@ -28,6 +35,7 @@ requests_window: list[float] = []
 credentials: dict[str, float] = {}
 weakness_cache: dict = {"items": [], "unavailable": []}
 ai_lock = asyncio.Lock()
+focused_exercise_lock = asyncio.Lock()
 
 
 def authentication_enabled():
@@ -217,6 +225,14 @@ async def mcp_sync():
 
 @app.post("/api/exercises")
 async def exercise(value: ExerciseRequest):
+    if value.goal:
+        # Select the next form from history only after the previous exercise has been saved.
+        async with focused_exercise_lock:
+            return await create_exercise(value)
+    return await create_exercise(value)
+
+
+async def create_exercise(value: ExerciseRequest):
     config = load_settings()
     goal = value.goal
     if (value.generate or goal) and value.mode not in {"new", "targeted"}:
@@ -263,24 +279,48 @@ async def exercise(value: ExerciseRequest):
                 context = compatible_weaknesses(goal, context)
             elif not context:
                 raise HTTPException(409, "no_n5_weaknesses")
-        async with ai_lock:
-            generated = await AIClient(config).generate(value.language, grammar, context,
-                reference=None if generate else refs,
-                difficulty=value.difficulty, allowed_kanji="".join(sorted(kanji)),
-                allowed_vocabulary=sorted(vocab), **({"goal": goal} if goal else {}))
-        prompt, refs = generated.prompt, generated.references
-        if any(deterministic(ref, refs, vocab, kanji, grammar["pattern"])["findings"] for ref in refs):
-            logger.warning("Generation rejected by N5 checks after adapter validation")
-            raise HTTPException(422, "generated_outside_dataset")
+        target = None
+        recent_refs: list[list[str]] = []
+        if goal:
+            with connect() as db:
+                recent_refs = [json.loads(r[0]) for r in db.execute(
+                    "SELECT refs FROM exercises WHERE goal IS NOT NULL AND "
+                    "(? = 0 OR json_extract(goal, '$.demonstratives') = 1) ORDER BY created_at DESC LIMIT 12",
+                    (goal.demonstratives,))]
+                target = next_demonstrative(value.difficulty, recent_refs) if goal.demonstratives else None
+                ids = REVIEWED[value.difficulty]
+                for row in db.execute("SELECT * FROM sentences WHERE id IN ("
+                                      + ",".join("?" for _ in ids) + ") ORDER BY RANDOM()", ids):
+                    source = row[f"prompt_{value.language}"]
+                    if not source:
+                        continue
+                    candidates = json.loads(row["refs"])
+                    checked, issues = focused_prompt(goal, source, candidates, value.language, target, recent_refs)
+                    if issues or any(deterministic(ref, candidates, vocab, kanji, grammar["pattern"])["findings"]
+                                     for ref in candidates):
+                        continue
+                    sentence, prompt, refs = dict(row), checked, candidates
+                    generate = False
+                    break
+        if generate or not prompt:
+            async with ai_lock:
+                generated = await AIClient(config).generate(value.language, grammar, context,
+                    reference=None if generate else refs,
+                    difficulty=value.difficulty, allowed_kanji="".join(sorted(kanji)),
+                    allowed_vocabulary=sorted(vocab), goal=goal, demonstrative=target, recent_refs=recent_refs)
+            prompt, refs = generated.prompt, generated.references
+            if any(deterministic(ref, refs, vocab, kanji, grammar["pattern"])["findings"] for ref in refs):
+                logger.warning("Generation rejected by N5 checks after adapter validation")
+                raise HTTPException(422, "generated_outside_dataset")
+            if generate:
+                sentence["id"] = "generated-" + secrets.token_hex(12)
+                sentence["attribution"] = "AI-generated; unreviewed"
+            else:
+                # Translation belongs to this exercise; keep the original review identity and references.
+                refs = json.loads(sentence["refs"])
+                sentence["attribution"] += "; AI-translated prompt; unreviewed"
         if goal:
             context = used_weaknesses(context, [tokenize(ref) for ref in refs])
-        if generate:
-            sentence["id"] = "generated-" + secrets.token_hex(12)
-            sentence["attribution"] = "AI-generated; unreviewed"
-        else:
-            # Translation belongs to this exercise; keep the original review identity and references.
-            refs = json.loads(sentence["refs"])
-            sentence["attribution"] += "; AI-translated prompt; unreviewed"
     eid = secrets.token_hex(16)
     with connect() as db:
         if generate:

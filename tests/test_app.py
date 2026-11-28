@@ -318,6 +318,8 @@ def test_focused_generation_enforces_goal_and_only_keeps_compatible_weaknesses(a
         if purpose == "evaluation":
             assert data["checks"]["goal"]["target"] == goal
             return evaluation()
+        if schema.__name__ == "ExerciseReview":
+            return schema(verdict="ready")
         calls.append(data)
         assert data["practice_goal"] == goal
         assert [w["target"] for w in data["weaknesses"]] == ["と", "本", "学生"]
@@ -342,3 +344,39 @@ def test_focused_generation_enforces_goal_and_only_keeps_compatible_weaknesses(a
     assert checks["goal"]["particles"] == ["は", "で", "を", "は"]
     assert not checks["goal"]["single_sentence"] and not checks["goal"]["met"]
     assert authenticated.post("/api/exercises", json={"mode": "review", "goal": goal}).status_code == 422
+
+
+def test_focused_reviewed_reuse_and_bounded_semantic_failure(authenticated, monkeypatch):
+    goal = {"demonstratives": True}
+    payload = {"language": "en", "goal": goal, "difficulty": "easy"}
+    calls = []
+
+    async def structured(self, purpose, schema, instructions, data):
+        calls.append(schema.__name__)
+        if schema is Generated:
+            assert data["requested_demonstrative"] == "それ"
+            if len(calls) > 1:
+                assert data["validation_issues"] == [{"code": "meaning_mismatch"}]
+            return Generated(prompt="Is that a cat?", references=["それは本ですか。"])
+        return schema(verdict="meaning_mismatch")
+
+    monkeypatch.setattr(AIClient, "structured", structured)
+    first = authenticated.post("/api/exercises", json=payload).json()
+    assert first["attribution"] == "Original / MIT"
+    assert not calls
+    assert "This is my book." in first["prompt"]
+    second = authenticated.post("/api/exercises", json=payload)
+    assert second.json()["detail"] == "generated_missed_goal"
+    assert calls == ["Generated", "ExerciseReview"] * 3
+    with module.connect() as db:
+        assert db.execute("SELECT sentence_id FROM exercises").fetchall()[0][0] == "seed-possession"
+        assert db.execute("SELECT COUNT(*) FROM exercises").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM sentences WHERE id LIKE 'generated-%'").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("level,count", [("easy", 4), ("standard", 4), ("challenging", 5)])
+def test_reviewed_particle_exercise_at_each_level(authenticated, level, count):
+    goal = {"particles": {"minimum": count, "maximum": count, "distinct": True}}
+    exercise = authenticated.post("/api/exercises", json={"difficulty": level, "goal": goal}).json()
+    assert exercise["attribution"] == "Original / MIT"
+    assert exercise["difficulty"] == level

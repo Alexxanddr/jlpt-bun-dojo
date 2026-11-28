@@ -18,6 +18,10 @@ class Generated(StrictModel):
         description="Japanese-only translations of the SAME prompt; no English, Italian, romaji, labels or commentary.")]
 
 
+class ExerciseReview(StrictModel):
+    verdict: Literal["ready", "ambiguous_prompt", "meaning_mismatch", "unnatural_or_advanced", "wrong_level"]
+
+
 class Scores(StrictModel):
     grammar: Score
     vocabulary: Score
