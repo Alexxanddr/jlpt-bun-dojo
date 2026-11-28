@@ -4,6 +4,8 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Update the container Bunpro MCP server to use Bunpro account API tokens.
+
 - Add twelve bilingual standard exercises for rotating through four distinct particles offline.
 - Compact the vocabulary sent for generation and give focused retries the rejected translation pair.
 

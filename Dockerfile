@@ -19,7 +19,7 @@ CMD ["sh", "-c", "exec uvicorn trainer.app:app --host 0.0.0.0 --port \"${PORT:-8
 
 # Optional target with the published Bunpro/WaniKani stdio packages.
 FROM node:22-bookworm-slim AS mcp-servers
-ARG BUNPRO_MCP_VERSION=0.3.0
+ARG BUNPRO_MCP_VERSION=0.3.1
 ARG WANIKANI_MCP_VERSION=0.1.4
 RUN npm install --global "bunpro-mcp-server@${BUNPRO_MCP_VERSION}" "kani-mcp-server@${WANIKANI_MCP_VERSION}"
 FROM runtime AS mcp

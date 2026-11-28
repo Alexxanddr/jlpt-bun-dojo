@@ -134,7 +134,7 @@ empty preserves the existing value.
 | `GENERATION_MODEL` | No | Initial generation model identifier. |
 | `EVALUATION_PROVIDER` | No | Initial evaluation provider. |
 | `EVALUATION_MODEL` | No | Initial evaluation model identifier. |
-| `BUNPRO_API_TOKEN` | Bunpro MCP | Bunpro frontend bearer token. |
+| `BUNPRO_API_TOKEN` | Bunpro MCP | Bunpro account API token. |
 | `WANIKANI_API_TOKEN` | WaniKani MCP | WaniKani API token. |
 
 For a model running on the Docker host:
