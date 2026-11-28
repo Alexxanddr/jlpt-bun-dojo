@@ -1,0 +1,7 @@
+{
+  "evaluation_provider": "openai",
+  "evaluation_model": "qwen2.5-7b-instruct",
+  "evaluation_temperature": 0,
+  "evaluation_max_tokens": 2000,
+  "openai_base_url": "http://127.0.0.1:1234/v1"
+}

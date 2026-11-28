@@ -1,0 +1,199 @@
+[
+  {
+    "id": "destination",
+    "grammar": "destination",
+    "it": "Vado a scuola.",
+    "en": "I go to school.",
+    "references": [
+      "学校に行きます。"
+    ],
+    "reason": "The school is the destination, not the departure point.",
+    "answers": [
+      {
+        "answer": "学校に行きます。",
+        "valid": true,
+        "uses_target": true
+      },
+      {
+        "answer": "学校へ行きます。",
+        "valid": true,
+        "uses_target": false
+      },
+      {
+        "answer": "学校から行きます。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "past",
+    "grammar": "past",
+    "it": "Ieri ho bevuto acqua.",
+    "en": "I drank water yesterday.",
+    "references": [
+      "昨日水を飲みました。"
+    ],
+    "reason": "The completed event requires the past tense.",
+    "answers": [
+      {
+        "answer": "きのう水を飲みました。",
+        "valid": true
+      },
+      {
+        "answer": "きのう水を飲みます。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "negative",
+    "grammar": "negative",
+    "it": "Non sono un insegnante.",
+    "en": "I am not a teacher.",
+    "references": [
+      "私は先生じゃありません。"
+    ],
+    "reason": "The speaker denies being a teacher.",
+    "answers": [
+      {
+        "answer": "先生ではありません。",
+        "valid": true
+      },
+      {
+        "answer": "先生です。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "time",
+    "grammar": "time",
+    "it": "Mi alzo alle sette.",
+    "en": "I get up at seven.",
+    "references": [
+      "七時に起きます。"
+    ],
+    "reason": "Changing the hour changes the meaning.",
+    "answers": [
+      {
+        "answer": "7時に起きます。",
+        "valid": true
+      },
+      {
+        "answer": "8時に起きます。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "object",
+    "grammar": "object",
+    "it": "Mangio una mela.",
+    "en": "I eat an apple.",
+    "references": [
+      "りんごを食べます。"
+    ],
+    "reason": "The repeated object particle is a local hard error.",
+    "answers": [
+      {
+        "answer": "リンゴを食べます。",
+        "valid": true
+      },
+      {
+        "answer": "リンゴをを食べます。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "location",
+    "grammar": "location",
+    "it": "Leggo un libro a casa.",
+    "en": "I read a book at home.",
+    "references": [
+      "家で本を読みます。"
+    ],
+    "reason": "The reading happens at home.",
+    "answers": [
+      {
+        "answer": "本を家で読みます。",
+        "valid": true
+      },
+      {
+        "answer": "本を学校で読みます。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "quantity",
+    "grammar": "object",
+    "it": "Compro tre mele.",
+    "en": "I buy three apples.",
+    "references": [
+      "りんごを三つ買います。"
+    ],
+    "reason": "Changing the count changes the purchase.",
+    "answers": [
+      {
+        "answer": "りんごを三つ買います。",
+        "valid": true
+      },
+      {
+        "answer": "りんごを二つ買います。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "demonstrative",
+    "grammar": "copula",
+    "it": "Questo libro è un dizionario. (Contesto: ho il libro in mano.)",
+    "en": "This book is a dictionary. (Context: I am holding the book.)",
+    "references": [
+      "この本は辞書です。"
+    ],
+    "reason": "The speaker explicitly holds the book, fixing the demonstrative viewpoint.",
+    "answers": [
+      {
+        "answer": "この本は辞書です。",
+        "valid": true
+      },
+      {
+        "answer": "あの本は辞書です。",
+        "valid": false
+      }
+    ],
+    "label_status": "proposed"
+  },
+  {
+    "id": "off-target-request",
+    "grammar": "request",
+    "it": "Per favore, mi mostri il libro.",
+    "en": "Please show me the book.",
+    "references": [
+      "本を見せてください。"
+    ],
+    "reason": "A polite question makes the same request without using the target てください.",
+    "answers": [
+      {
+        "answer": "本を見せてください。",
+        "valid": true,
+        "uses_target": true
+      },
+      {
+        "answer": "本を見せてもらえますか。",
+        "valid": true,
+        "uses_target": false
+      }
+    ],
+    "label_status": "proposed"
+  }
+]
