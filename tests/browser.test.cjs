@@ -452,6 +452,7 @@ test('mobile focused practice keeps the first verdict across correction and relo
     assert.match(await score.textContent(), /Nessuna|No sentences/i);
     const answer = page.locator('#answer');
     const submit = async value => {
+      await page.locator('main[aria-busy="false"]').waitFor();
       await answer.focus();
       await answer.press('ControlOrMeta+a');
       await page.keyboard.insertText(value);
