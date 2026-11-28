@@ -22,7 +22,11 @@ It is practice software, not an official certification or a complete N5 syllabus
 2. **Answer:** enter 1–500 Japanese characters. Optionally reveal one to three reference
    translations. Submit once; repeating the same exercise returns the stored result.
 3. **Feedback:** see separate verdicts for translation correctness/naturalness and practice of the target structure, four 0–100 AI dimensions, deterministic findings,
-   explanation, suggestions, corrections, valid variants, and next review time.
+   a priority fragment and minimal edit with a contextual reason, explained valid variants,
+   and next review time. Meaning errors restate the intended meaning. Optional style and
+   ambiguous source prompts are called out separately.
+   Retry the same sentence with the first result visible, or request a different sentence
+   with the same grammar point and any confirmed practice goal.
 4. **Due review:** receive the earliest sentence whose review is due. A scored attempt
    updates its schedule.
 5. **Cram:** receive the earliest scheduled sentence regardless of due time. The attempt
@@ -61,6 +65,8 @@ It is practice software, not an official certification or a complete N5 syllabus
   completed answers stay read-only until the next exercise.
 - MCP synchronization saves edited settings first and reports partial source failures.
 - Failed provider evaluation saves no attempt. A completed answer is idempotent.
+- Correction attempts are recorded separately in history. The first answer determines the
+  review schedule, journal entry, progress totals, and focused-session answer counts.
 - Password authentication is optional. Public demo mode exposes practice while blocking
   settings mutation, MCP sync, history, journal, and aggregate statistics.
 

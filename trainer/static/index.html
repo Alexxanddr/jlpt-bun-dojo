@@ -212,6 +212,11 @@
 </h2>
 <p id="grammar-description">
 </p>
+<details id="first-attempt" hidden>
+<summary id="first-verdict"></summary>
+<p id="first-answer" class="japanese" lang="ja"></p>
+<div id="first-priority"></div>
+</details>
 <form id="answer-form">
 <label for="answer" data-i18n="yourAnswer">
 </label>
@@ -231,9 +236,19 @@
 </div>
 </article>
 <section id="feedback" hidden aria-live="polite">
+<p id="retry-label" data-i18n="retryResult" hidden></p>
 <h2 id="verdict">
 </h2>
 <p id="goal-result" hidden></p>
+<div id="priority"></div>
+<div id="prompt-ambiguity" hidden>
+<h3 data-i18n="ambiguousPrompt"></h3>
+<p></p>
+</div>
+<div class="answer-actions">
+<button type="button" id="retry-sentence" data-i18n="retrySentence"></button>
+<button type="button" id="same-point" data-i18n="samePoint"></button>
+</div>
 <div id="scores" class="scores">
 </div>
 <h3 data-i18n="certainChecks">
@@ -248,6 +263,10 @@
 </p>
 <ul id="suggestions">
 </ul>
+<div id="optional-style" hidden>
+<h3 data-i18n="optionalStyle"></h3>
+<p></p>
+</div>
 <div id="corrections-section">
 <h3 data-i18n="corrections">
 </h3>
@@ -257,7 +276,7 @@
 <div id="variants-section">
 <h3 data-i18n="variants">
 </h3>
-<div id="variants" class="japanese" lang="ja">
+<div id="variants">
 </div>
 </div>
 <p id="next-review">

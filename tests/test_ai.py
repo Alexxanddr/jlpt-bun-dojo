@@ -11,7 +11,8 @@ from trainer.models import Evaluation, Generated, Settings
 def evaluation():
     return Evaluation(scores={"grammar": 95, "vocabulary": 95, "register": 90, "intent": 95},
                       accepted=True, uses_target=True, explanation="La frase esprime il significato.", suggestions=[],
-                      corrections=[], valid_variants=["学生です。"])
+                      priority=None, optional_style=None, prompt_ambiguity=None, corrections=[],
+                      valid_variants=[{"sentence": "学生です。", "reason": "Il soggetto è sottinteso."}])
 
 
 def test_schema_and_untrusted_input(monkeypatch):

@@ -36,7 +36,10 @@ answer, grammar metadata, and the complete local-check object. It returns strict
 - grammar, vocabulary, register, and intent integer scores from 0 to 100;
 - independent boolean judgments for a correct, natural translation (`accepted`) and use of the named grammar pattern (`uses_target`);
 - source-language explanation and up to eight suggestions;
-- up to three corrections and three valid variants.
+- a priority fragment, minimal Japanese replacement, and contextual reason for an error,
+  with the source prompt's intended meaning for semantic errors;
+- separate nullable fields for optional stylistic advice and source ambiguity;
+- up to three corrections and three valid variants, each variant with a brief explanation.
 
 The model is instructed to accept omitted pronouns, natural word order, kana, synonyms,
 and valid alternatives; treat similarity as evidence only; and label concerns beyond
@@ -54,7 +57,7 @@ verifiable checks and model output as probabilistic judgment.
 The minimum of the four scores drives quality. A rejected answer maps to
 `min(2, floor(min_score/20))`; an accepted answer maps to
 `max(3, min(5, floor(min_score/20)))`. A server-recorded or client-reported hint caps
-quality at 2. Non-cram attempts feed this quality into the SM-2 transition documented
+quality at 2. Initial attempts outside cram feed this quality into the SM-2 transition documented
 in [DATA_MODEL.md](DATA_MODEL.md).
 
 ## Failure behavior

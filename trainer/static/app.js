@@ -212,6 +212,14 @@ function displayExercise() {
   $('grammar-label').textContent = current.grammar[`title_${ui}`];
   $('difficulty-label').textContent = current.attribution.startsWith('AI-generated') ? t(current.difficulty) : t('reviewedSentence');
   $('grammar-description').textContent = current.grammar[`description_${ui}`];
+  const first = current.first_attempt;
+  $('first-attempt').hidden = !first;
+  $('first-attempt').open = !!first;
+  if (first) {
+    $('first-verdict').textContent = `${t('firstResult')} · ${verdict(first)}`;
+    $('first-answer').textContent = first.answer;
+    renderPriority($('first-priority'), first.priority);
+  }
   let attribution = current.attribution;
   try {
     const a = JSON.parse(attribution);
@@ -253,6 +261,24 @@ function structureVerdict(result) {
   if (typeof result.uses_target !== 'boolean') return '';
   return t(result.uses_target ? 'targetUsed' : 'targetMissed');
 }
+function verdict(result) {
+  if (!result.accepted) return t('tryAgain');
+  return t(result.uses_target === false ? 'correctGoalRetry' : 'accepted');
+}
+function renderPriority(element, priority) {
+  element.replaceChildren();
+  if (!priority) return;
+  const fragment = text('mark', priority.fragment), replacement = text('strong', priority.replacement || t('omitFragment'));
+  fragment.lang = 'ja';
+  if (priority.replacement) replacement.lang = 'ja';
+  const edit = text('p', '');
+  edit.append(fragment, ' → ', replacement);
+  element.append(text('h3', t('priorityCorrection')), edit);
+  if (priority.intended_meaning) {
+    element.append(text('p', format('intendedMeaning', {meaning: priority.intended_meaning})));
+  }
+  element.append(text('p', priority.reason));
+}
 function renderResult(result) {
   lastResult = result;
   $('feedback').hidden = false;
@@ -260,7 +286,13 @@ function renderResult(result) {
   const structure = structureVerdict(result);
   $('goal-result').hidden = !structure;
   $('goal-result').textContent = structure;
-  $('verdict').textContent = t(result.accepted ? 'accepted' : 'tryAgain');
+  $('verdict').textContent = verdict(result);
+  $('retry-label').hidden = !result.retry_of;
+  renderPriority($('priority'), result.ai.priority);
+  for (const [id, value] of [['prompt-ambiguity', result.ai.prompt_ambiguity], ['optional-style', result.ai.optional_style]]) {
+    $(id).hidden = !value;
+    $(id).querySelector('p').textContent = value || '';
+  }
   $('scores').replaceChildren();
   for (const [axis, score] of Object.entries(result.ai.scores)) {
     const item = text('div','', 'score'), meter = document.createElement('progress');
@@ -274,9 +306,17 @@ function renderResult(result) {
   $('suggestions').replaceChildren(...result.ai.suggestions.map(v => text('li',v)));
   $('corrections').replaceChildren(...result.ai.corrections.map(v => text('p',v)));
   $('corrections-section').hidden = !result.ai.corrections.length;
-  $('variants').replaceChildren(...result.ai.valid_variants.map(v => text('p',v)));
+  $('variants').replaceChildren(...result.ai.valid_variants.map(variant => {
+    const sentence = text('span', typeof variant === 'string' ? variant : variant.sentence, 'japanese');
+    sentence.lang = 'ja';
+    const row = text('p', '');
+    row.append(sentence);
+    if (variant.reason) row.append(' · ', variant.reason);
+    return row;
+  }));
   $('variants-section').hidden = !result.ai.valid_variants.length;
-  $('next-review').textContent = result.next_review ? `${t('nextReview')}: ${date(result.next_review)}` : t('cramNoSchedule');
+  $('next-review').textContent = result.next_review ? `${t('nextReview')}: ${date(result.next_review)}`
+    : t(result.retry_of ? 'retryNoSchedule' : 'cramNoSchedule');
 }
 async function history() {
   const rows = await api('history'); $('history-list').replaceChildren();
@@ -285,7 +325,11 @@ async function history() {
     const item = text('article','', 'entry');
     item.append(text('h2',row.prompt),text('p',row.answer,'japanese'),text('p',date(row.created_at)));
     const result = JSON.parse(row.result), details = text('details','');
-    details.append(text('summary',t(result.accepted ? 'accepted' : 'tryAgain')),text('p',result.ai.explanation));
+    const title = result.retry_of ? `${t('retryResult')} · ${verdict(result)}` : verdict(result);
+    details.append(text('summary',title),text('p',result.ai.explanation));
+    const priority = text('div', '');
+    renderPriority(priority, result.ai.priority);
+    if (priority.childElementCount) details.append(priority);
     const structure = structureVerdict(result);
     if (structure) details.append(text('p',structure));
     result.ai.suggestions.forEach(s => details.append(text('p',s)));
@@ -381,6 +425,21 @@ $('exercise-form').onsubmit = e => {e.preventDefault();
     saveGoalRun();
   }).then(ok => { if (ok) $('answer').focus(); });
 };
+function followUp(button, action) {
+  busy(button, async () => {
+    const exercise = await api(`exercises/${current.id}/${action}?difficulty=${current.difficulty}`, {});
+    const draft = action === 'retry' ? $('answer').value : '';
+    current = exercise;
+    resetAnswer();
+    if (goalRun && action === 'same-point') goalRun.started++;
+    $('answer').value = draft;
+    $('char-count').textContent = `${draft.length} / 500`;
+    displayExercise();
+    saveGoalRun();
+  }).then(ok => { if (ok) $('answer').focus(); });
+}
+$('retry-sentence').onclick = () => followUp($('retry-sentence'), 'retry');
+$('same-point').onclick = () => followUp($('same-point'), 'same-point');
 $('end-goal').onclick = () => {
   archiveGoalRun();
   current = null;
@@ -403,8 +462,10 @@ $('answer-form').onsubmit=e=>{e.preventDefault();
     const result = await api('answers',request);
     renderResult(result);
     if (goalRun) {
-      goalRun.answered++;
-      goalRun.met += Number(result.checks.goal?.met ?? false);
+      if (!result.retry_of) {
+        goalRun.answered++;
+        goalRun.met += Number(result.checks.goal?.met ?? false);
+      }
       saveGoalRun();
     }
   });

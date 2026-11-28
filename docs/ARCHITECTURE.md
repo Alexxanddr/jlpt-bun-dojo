@@ -86,6 +86,8 @@ when configured. Request/response models and limits are defined in `models.py`.
 | `GET /api/grammar` | Return reviewed grammar rows ordered by ID. |
 | `POST /api/mcp/sync` | Refresh the in-memory weakness cache. |
 | `POST /api/exercises` | Select/generate and persist an exercise snapshot. |
+| `POST /api/exercises/{id}/retry` | Copy an answered exercise and return the first outcome for comparison. |
+| `POST /api/exercises/{id}/same-point` | Select or generate a different sentence with the same grammar point and goal. |
 | `GET /api/exercises/{id}/hint` | Mark the exercise hinted and reveal references. |
 | `POST /api/answers` | Evaluate once, persist result, update review/journal, return feedback. |
 | `GET /api/history` | Return the latest 100 joined attempts. |

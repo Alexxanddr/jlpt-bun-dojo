@@ -4,6 +4,12 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Highlight the priority fragment, minimal edit, and reason in Italian and English feedback.
+  Explain valid variants, distinguish optional style and ambiguous prompts, and show when
+  correct Japanese misses the practice goal.
+- Retry the same sentence and compare with the first result, or try a new sentence on
+  the same point. Corrections are recorded separately in history without advancing reviews.
+
 - Show independent translation and target-structure verdicts in feedback and history. A natural
   alternative can be correct even when it uses different particles or omits the target.
 

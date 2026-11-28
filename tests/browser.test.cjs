@@ -71,6 +71,49 @@ test('provider proxy error is readable, preserves draft, and allows retry',async
   await page.locator('#feedback').waitFor({state:'visible'});
 });
 
+test('priority feedback, a correction attempt and the next sentence remain distinct',async t=>{
+  const page = await setup(t);
+  const answer = '家に本を読みます。';
+  const priority = {fragment:'に',replacement:'で',reason:'Home is where the reading happens.',intended_meaning:null};
+  const first = {...result,accepted:false,ai:{...result.ai,priority,valid_variants:[]}};
+  const retry = {...result,retry_of:'first',ai:{...result.ai,
+    prompt_ambiguity:'The source does not specify who is reading.',
+    optional_style:'Add the subject for emphasis.',
+    valid_variants:[{sentence:'家で本を読みます。',reason:'で marks where the reading happens.'}]}};
+  await page.route('**/api/answers',route=>route.fulfill({
+    json:route.request().postDataJSON().exercise_id === 'first' ? first : retry
+  }));
+  await page.route('**/api/exercises/first/retry?*',route=>route.fulfill({
+    json:{...exercise,id:'retry',first_attempt:{answer,accepted:false,priority}}
+  }));
+  await page.route('**/api/exercises/retry/same-point?*',route=>route.fulfill({
+    json:{...exercise,id:'next',prompt:'I study at home.'}
+  }));
+  await page.locator('#exercise-form button').click();
+  await page.locator('#answer').fill(answer);
+  await page.locator('#grade').click();
+  await page.locator('#priority mark').waitFor();
+  assert.equal(await page.locator('#priority mark').textContent(),'に');
+  assert.match(await page.locator('#priority').textContent(),/に → で.*where the reading happens/);
+  await page.getByRole('button',{name:'Retry this sentence'}).click();
+  await page.locator('#first-verdict').waitFor();
+  assert.match(await page.locator('#first-verdict').textContent(),/First result/);
+  assert.equal(await page.locator('#answer').inputValue(),answer);
+  await page.locator('#answer').fill('家で本を読みます。');
+  await page.locator('#grade').click();
+  await page.locator('#retry-label').waitFor();
+  assert.equal(await page.locator('#verdict').textContent(),'Correct Japanese · retry the goal');
+  assert.match(await page.locator('#variants').textContent(),/で marks where/);
+  await page.locator('#ui-language').selectOption('it');
+  await page.getByRole('heading',{name:'Giapponese corretto · obiettivo da riprovare'}).waitFor();
+  assert.equal(await page.locator('#optional-style h3').textContent(),'Stile facoltativo');
+  assert.equal(await page.locator('#prompt-ambiguity h3').textContent(),'Consegna ambigua');
+  await page.getByRole('button',{name:'Nuova frase sullo stesso punto'}).click();
+  await page.getByRole('heading',{name:'I study at home.'}).waitFor();
+  assert.equal(await page.locator('#answer').inputValue(),'');
+  assert.equal(await page.locator('#first-attempt').isHidden(),true);
+});
+
 test('mode transitions restore AI preference, preserve draft and explain locked controls',async t=>{
   const page = await setup(t);
   await page.locator('#generate').check();
@@ -126,7 +169,7 @@ test('history, journal, progress and translated feedback render without errors',
   await page.screenshot({path:'test-results/progress.jpg',quality:85,fullPage:true});
   await page.locator('[data-view=practice]').click();
   await page.locator('#ui-language').selectOption('it');
-  await page.waitForFunction(()=>document.getElementById('verdict').textContent.includes('Traduzione corretta e naturale'));
+  await page.getByRole('heading',{name:'Giapponese corretto · obiettivo da riprovare'}).waitFor();
   for (const view of ['history','journal','stats','practice']) {
     await page.locator(`[data-view=${view}]`).click();
     await page.locator(`#${view}`).waitFor({state:'visible'});

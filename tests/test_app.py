@@ -69,6 +69,54 @@ def test_attempt_review_cram_journal(authenticated, monkeypatch):
         assert before == dict(db.execute("SELECT * FROM reviews").fetchone())
 
 
+def test_retry_preserves_first_attempt_and_same_point_keeps_grammar(authenticated, monkeypatch):
+    async def evaluate(self, language, prompt, answer, grammar, checks):
+        result = evaluation()
+        result.accepted = answer == "学生です。"
+        return result
+
+    async def generate(self, language, grammar, context, **kwargs):
+        assert grammar["id"] == first["grammar"]["id"]
+        assert kwargs["recent_refs"] == [["学生です。"]]
+        return Generated(prompt="Sono un insegnante.", references=["先生です。"])
+
+    monkeypatch.setattr(AIClient, "evaluate", evaluate)
+    monkeypatch.setattr(AIClient, "generate", generate)
+    c = authenticated
+    with connect() as db:
+        grammar_id = db.execute("SELECT grammar_id FROM sentences LIMIT 1").fetchone()[0]
+        db.execute("INSERT INTO sentences VALUES ('test-first',?,?,?,?,'Test')",
+                   (grammar_id, "Sono uno studente.", "I am a student.", '["学生です。"]'))
+        db.execute("INSERT INTO exercises(id,sentence_id,language,prompt,refs,mode,created_at) "
+                   "VALUES ('test-exercise','test-first','it',?,?,'new',0)",
+                   ("Sono uno studente.", '["学生です。"]'))
+        db.execute("UPDATE sentences SET prompt_it=NULL WHERE grammar_id=? AND id<>'test-first'", (grammar_id,))
+    original_answer = {"exercise_id": "test-exercise", "answer": "本です。"}
+    original = c.post("/api/answers", json=original_answer).json()
+    assert original["accepted"] is False
+
+    response = c.post("/api/exercises/test-exercise/retry")
+    assert response.status_code == 200, response.text
+    first = response.json()
+    assert first["prompt"] == "Sono uno studente."
+    assert first["first_attempt"]["answer"] == "本です。"
+    assert first["first_attempt"]["accepted"] is False
+    revised = c.post("/api/answers", json={"exercise_id": first["id"], "answer": "学生です。"}).json()
+    assert revised["accepted"] and revised["retry_of"] == "test-exercise" and "next_review" not in revised
+    again = c.post(f"/api/exercises/{first['id']}/retry").json()
+    assert again["id"] != first["id"] and again["first_attempt"] == first["first_attempt"]
+    assert c.post("/api/answers", json=original_answer).json() == original
+    follow_up = c.post(f"/api/exercises/{first['id']}/same-point")
+    assert follow_up.status_code == 200, follow_up.text
+    assert follow_up.json()["prompt"] == "Sono un insegnante."
+    assert follow_up.json()["grammar"]["id"] == grammar_id
+    assert c.get("/api/stats").json()["attempts"] == 1
+    assert len(c.get("/api/history").json()) == 2
+    with connect() as db:
+        assert db.execute("SELECT due FROM reviews WHERE sentence_id='test-first'").fetchone()[0] == (
+            original["next_review"])
+
+
 def test_failure_does_not_persist_attempt(authenticated, monkeypatch):
     async def fail(*args, **kwargs):
         raise AIError("provider_failed")

@@ -4,9 +4,11 @@ import json
 import logging
 import os
 import secrets
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -232,15 +234,51 @@ async def exercise(value: ExerciseRequest):
     return await create_exercise(value)
 
 
-async def create_exercise(value: ExerciseRequest):
+@app.post("/api/exercises/{exercise_id}/{action}")
+async def follow_up(exercise_id: str, action: Literal["retry", "same-point"],
+                    difficulty: Literal["easy", "standard", "challenging"] = "standard"):
+    with connect() as db:
+        previous = db.execute(
+            "SELECT e.*, s.grammar_id, s.attribution FROM exercises e JOIN sentences s ON s.id=e.sentence_id "
+            "JOIN attempts a ON a.exercise_id=e.id WHERE e.id=?", (exercise_id,)).fetchone()
+        if previous is None:
+            raise HTTPException(404, "not_found")
+        goal = PracticeGoal.model_validate_json(previous["goal"]) if previous["goal"] else None
+        if action == "retry":
+            original_id = previous["retry_of"] or exercise_id
+            original = db.execute("SELECT answer, result, hinted FROM attempts WHERE exercise_id=?",
+                                  (original_id,)).fetchone()
+            original_result = json.loads(original["result"])
+            grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (previous["grammar_id"],)).fetchone())
+            eid = secrets.token_hex(16)
+            db.execute("INSERT INTO exercises(id,sentence_id,language,prompt,refs,mode,context,created_at,"
+                       "goal,hinted,retry_of) VALUES (?,?,?,?,?,'retry',?,?,?,?,?)",
+                       (eid, previous["sentence_id"], previous["language"], previous["prompt"], previous["refs"],
+                        previous["context"], time.time(), previous["goal"],
+                        bool(previous["hinted"] or original["hinted"]), original_id))
+            return {"id": eid, "prompt": previous["prompt"], "language": previous["language"], "grammar": grammar,
+                    "difficulty": difficulty, "weaknesses": json.loads(previous["context"]),
+                    "attribution": previous["attribution"],
+                    "goal": goal.model_dump() if goal else None,
+                    "first_attempt": {"answer": original["answer"], "accepted": original_result["accepted"],
+                                      "uses_target": original_result.get("uses_target"),
+                                      "priority": original_result["ai"].get("priority")}}
+    request = ExerciseRequest(language=previous["language"], goal=goal, difficulty=difficulty)
+    async with focused_exercise_lock:
+        return await create_exercise(request, previous)
+
+
+async def create_exercise(value: ExerciseRequest, previous: sqlite3.Row | None = None):
     config = load_settings()
     goal = value.goal
     if (value.generate or goal) and value.mode not in {"new", "targeted"}:
         raise HTTPException(422, "generation_requires_new")
     generate = bool(goal or value.generate or value.mode == "targeted")
+    prior_refs: list[str] = json.loads(previous["refs"]) if previous else []
     with connect() as db:
-        if goal:
-            grammar_id = "particle-practice" if goal.particles else "demonstrative-practice"
+        if goal or previous:
+            grammar_id = previous["grammar_id"] if previous else (
+                "particle-practice" if goal and goal.particles else "demonstrative-practice")
             grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (grammar_id,)).fetchone())
             sentence, prompt, refs = {}, None, []
         else:
@@ -266,6 +304,15 @@ async def create_exercise(value: ExerciseRequest):
             grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (sentence["grammar_id"],)).fetchone())
             refs = json.loads(sentence["refs"])
             prompt = sentence[f"prompt_{value.language}"]
+        if previous and not goal:
+            rows = db.execute("SELECT * FROM sentences WHERE grammar_id=? AND id<>? AND id NOT LIKE 'generated-%' "
+                              f"AND prompt_{value.language}<>? ORDER BY RANDOM()",
+                              (grammar_id, previous["sentence_id"], previous["prompt"]))
+            row = next((row for row in rows if not set(prior_refs).intersection(json.loads(row["refs"]))), None)
+            if row is not None:
+                sentence, prompt, refs = dict(row), row[f"prompt_{value.language}"], json.loads(row["refs"])
+            else:
+                generate = True
     context = weakness_cache["items"] if config.mcp_enabled and (goal or value.mode == "targeted") else []
     if not goal and value.mode == "targeted" and not context:
         raise HTTPException(409, "sync_weaknesses_first")
@@ -280,13 +327,15 @@ async def create_exercise(value: ExerciseRequest):
             elif not context:
                 raise HTTPException(409, "no_n5_weaknesses")
         target = None
-        recent_refs: list[list[str]] = []
+        recent_refs: list[list[str]] = [prior_refs] if prior_refs else []
         if goal:
             with connect() as db:
                 recent_refs = [json.loads(r[0]) for r in db.execute(
-                    "SELECT refs FROM exercises WHERE goal IS NOT NULL AND "
+                    "SELECT refs FROM exercises WHERE goal IS NOT NULL AND retry_of IS NULL AND "
                     "(? = 0 OR json_extract(goal, '$.demonstratives') = 1) ORDER BY created_at DESC LIMIT 12",
                     (goal.demonstratives,))]
+                if prior_refs and prior_refs not in recent_refs:
+                    recent_refs.append(prior_refs)
                 target = next_demonstrative(value.difficulty, recent_refs) if goal.demonstratives else None
                 ids = REVIEWED[value.difficulty]
                 for row in db.execute("SELECT * FROM sentences WHERE id IN ("
@@ -296,8 +345,10 @@ async def create_exercise(value: ExerciseRequest):
                         continue
                     candidates = json.loads(row["refs"])
                     checked, issues = focused_prompt(goal, source, candidates, value.language, target, recent_refs)
-                    if issues or any(deterministic(ref, candidates, vocab, kanji, grammar["pattern"])["findings"]
-                                     for ref in candidates):
+                    if issues or (previous and checked == previous["prompt"]) or any(
+                        deterministic(ref, candidates, vocab, kanji, grammar["pattern"])["findings"]
+                        for ref in candidates
+                    ):
                         continue
                     sentence, prompt, refs = dict(row), checked, candidates
                     generate = False
@@ -309,6 +360,8 @@ async def create_exercise(value: ExerciseRequest):
                     difficulty=value.difficulty, allowed_kanji="".join(sorted(kanji)),
                     allowed_vocabulary=sorted(vocab), goal=goal, demonstrative=target, recent_refs=recent_refs)
             prompt, refs = generated.prompt, generated.references
+            if previous and (prompt == previous["prompt"] or set(refs).intersection(prior_refs)):
+                raise HTTPException(404, "no_exercises")
             if any(deterministic(ref, refs, vocab, kanji, grammar["pattern"])["findings"] for ref in refs):
                 logger.warning("Generation rejected by N5 checks after adapter validation")
                 raise HTTPException(422, "generated_outside_dataset")
@@ -380,13 +433,14 @@ async def answer(value: AnswerRequest):
         if used_hint:
             quality = min(quality, 2)
         result = {"checks": checks, "ai": evaluation.model_dump(), "accepted": accepted,
+                  **({"retry_of": e["retry_of"]} if e["retry_of"] else {}),
                   "uses_target": checks["goal"]["met"] if e["goal"] else evaluation.uses_target,
                   "grammar": grammar, "weaknesses": json.loads(e["context"]), "quality": quality}
         now = time.time()
         with connect() as db:
             db.execute("INSERT INTO attempts(exercise_id,answer,result,quality,hinted,created_at) VALUES (?,?,?,?,?,?)",
                        (e["id"], value.answer, json.dumps(result), quality, used_hint, now))
-            if e["mode"] != "cram":
+            if e["mode"] not in {"cram", "retry"}:
                 old = db.execute("SELECT * FROM reviews WHERE sentence_id=?", (e["sentence_id"],)).fetchone()
                 state = sm2(quality, old["repetitions"], old["interval_days"], old["ease"]) if old else sm2(quality)
                 due = now + state["interval_days"] * 86400
@@ -394,7 +448,7 @@ async def answer(value: AnswerRequest):
                            "repetitions=excluded.repetitions, interval_days=excluded.interval_days, "
                            "ease=excluded.ease, due=excluded.due", (e["sentence_id"], *state.values(), due))
                 result["next_review"] = due
-            if not accepted or evaluation.suggestions or hard_errors:
+            if not e["retry_of"] and (not accepted or evaluation.suggestions or hard_errors):
                 db.execute("INSERT INTO journal VALUES (?,?,?,0) ON CONFLICT(grammar_id) DO UPDATE SET "
                            "observations=excluded.observations, updated_at=excluded.updated_at, resolved=0",
                            (grammar["id"], json.dumps(result), now))
@@ -428,7 +482,7 @@ async def resolve(grammar_id: str):
 async def stats():
     with connect() as db:
         rows = db.execute("SELECT a.*,s.grammar_id FROM attempts a JOIN exercises e ON e.id=a.exercise_id "
-                          "JOIN sentences s ON s.id=e.sentence_id").fetchall()
+                          "JOIN sentences s ON s.id=e.sentence_id WHERE e.retry_of IS NULL").fetchall()
         total_grammar = db.execute("SELECT COUNT(*) FROM grammar").fetchone()[0]
         due = db.execute("SELECT COUNT(*) FROM reviews WHERE due<=?", (time.time(),)).fetchone()[0]
         sources = [dict(r) for r in db.execute("SELECT * FROM sources")]

@@ -29,14 +29,29 @@ class Scores(StrictModel):
     intent: Score
 
 
+class PriorityCorrection(StrictModel):
+    fragment: Text
+    replacement: Annotated[str, Field(max_length=500)]
+    reason: Text
+    intended_meaning: Text | None
+
+
+class ValidVariant(StrictModel):
+    sentence: Text
+    reason: Text
+
+
 class Evaluation(StrictModel):
     scores: Scores
     accepted: bool = Field(strict=True)
     uses_target: bool = Field(strict=True)
     explanation: Text
+    priority: PriorityCorrection | None
+    optional_style: Text | None
+    prompt_ambiguity: Text | None
     suggestions: Annotated[list[Text], Field(max_length=8)]
     corrections: Annotated[list[Text], Field(max_length=3)]
-    valid_variants: Annotated[list[Text], Field(max_length=3)]
+    valid_variants: Annotated[list[ValidVariant], Field(max_length=3)]
 
 
 class ParticleGoal(StrictModel):

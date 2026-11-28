@@ -95,7 +95,7 @@ class AIClient:
                     payload["messages"].append({"role": "system", "content":
                         "The previous response did not match the required JSON schema. "
                         "Return a complete JSON object with every required field and no extra fields. "
-                        "Use integer scores, arrays of strings, and no markdown. Keep explanations concise."})
+                        "Use the specified field types and no markdown. Keep explanations concise."})
                     continue
                 raise AIError("invalid_provider_response") from None
             except httpx.HTTPError:
@@ -142,8 +142,8 @@ class AIClient:
                 {"language": language_name, "difficulty": difficulty, "grammar": grammar,
                  "weaknesses": context, "reference": reference,
                  "allowed_kanji": allowed_kanji, "allowed_vocabulary": allowed_vocabulary,
-                 "validation_issues": issues, **({"practice_goal": goal.model_dump(),
-                    "requested_demonstrative": demonstrative, "recent_references": recent_refs} if goal else {})})
+                 "validation_issues": issues, "recent_references": recent_refs,
+                 **({"practice_goal": goal.model_dump(), "requested_demonstrative": demonstrative} if goal else {})})
             generated = Generated.model_validate(result)
             if not matches_language(generated.prompt, language):
                 error_code = "generated_wrong_language"
@@ -171,6 +171,10 @@ class AIClient:
                     error_code = "generated_without_weakness"
                     issues = [{"code": error_code, "targets": targets}]
                     continue
+            if not goal and any(ref in previous for previous in recent_refs for ref in generated.references):
+                error_code = "no_exercises"
+                issues = [{"code": "repeated_reference"}]
+                continue
             if goal:
                 prompt, issues = focused_prompt(goal, generated.prompt, generated.references, language,
                                                demonstrative, recent_refs)
@@ -197,14 +201,23 @@ class AIClient:
     async def evaluate(self, language, prompt, answer, grammar, checks) -> Evaluation:
         result = await self.structured("evaluation", Evaluation,
             "Evaluate a Japanese N5 translation for grammar, vocabulary, register and intent (0..100). "
-            "All explanations and suggestions MUST use the given source language (it=Italian, en=English). "
+            "All feedback prose MUST use the given source language (it=Italian, en=English). "
             "Parenthesized pointing context sets the scene and does not need translating. "
             "Set accepted when the translation preserves the source meaning and is grammatical and natural. "
             "Accept omitted subjects, kana, synonyms, plausible word orders and alternative particles "
             "when the meaning is preserved. Independently set uses_target for use of the named grammar pattern. "
             "Missing the pattern or a practice goal, even a different particle count, never lowers translation "
-            "scores or makes an otherwise valid translation incorrect. Distinguish meaning changes, grammar "
-            "issues and optional stylistic refinements. Explain valid alternatives without correcting them. "
+            "scores or makes an otherwise valid translation incorrect. "
+            "For an actual error, give one priority correction: quote the exact smallest Japanese fragment "
+            "from the answer, give the minimal Japanese replacement (empty if deleting it) and explain why it fits. "
+            "For meaning errors, state the meaning intended by the source prompt in intended_meaning and "
+            "explain what the learner's wording conveys. Otherwise set intended_meaning to null. "
+            "For 家に本を読みます meaning 'I read a book at home', show に → で: 家 is where the reading happens "
+            "in this sentence. Avoid absolute particle rules. "
+            "For an acceptable answer set priority to null and leave corrections empty. Briefly explain "
+            "why the learner's valid choice works, and give a contextual reason for each valid_variants item. "
+            "Put optional stylistic changes only in optional_style. Describe genuine source ambiguity "
+            "in prompt_ambiguity and accept plausible readings. Use null when either field does not apply. "
             "Lemma similarity is evidence only. Only supplied deterministic findings are certain. Local "
             "vocabulary and kanji coverage is separate from correctness. Never claim official JLPT lists.",
             {"language": language, "prompt": prompt, "answer": answer, "grammar": grammar, "checks": checks})
