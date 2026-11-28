@@ -27,7 +27,9 @@ async function setup(t) {
   const errors = [];
   page.on('pageerror',error=>errors.push(error.message));
   t.after(()=>assert.deepEqual(errors,[]));
-  await page.addInitScript(()=>localStorage.setItem('ui_language','en'));
+  await page.addInitScript(()=>{
+    if (!localStorage.getItem('ui_language')) localStorage.setItem('ui_language','en');
+  });
   await page.route('**/api/**',route=>{
     const path = new URL(route.request().url()).pathname;
     const data = path.endsWith('/settings') ? {settings,providers:{},authentication_enabled:false,demo_mode:false} : path.endsWith('/grammar') ? [grammar] : path.endsWith('/exercises') ? exercise : path.endsWith('/answers') ? result : path.endsWith('/hint') ? {references:['学生です。']} : [];
@@ -330,7 +332,7 @@ test('a focused session previews an editable goal, resumes after reload and pres
   failGeneration = false;
   await page.locator('#next-exercise').click();
   await page.locator('#goal-summary-list li').first().waitFor();
-  assert.match(await page.locator('#goal-summary-list li').first().textContent(), /4–5.*iniziate 2, corrette 1/);
+  assert.match(await page.locator('#goal-summary-list li').first().textContent(), /4–5.*1 su 1 · 100%/);
   assert.match(await page.locator('#active-goal-text').textContent(), /dimostrativi/i);
 
   await page.locator('#end-goal').click();
@@ -341,4 +343,79 @@ test('a focused session previews an editable goal, resumes after reload and pres
   await page.locator('#next-exercise').click();
   await page.locator('#exercise').waitFor();
   assert.equal(requests[3].goal, undefined);
+});
+
+test('session score counts distinct first verdicts and keeps recoveries separate', async t => {
+  const page = await setup(t);
+  const score = page.locator('#session-score');
+  const outcomes = page.locator('#session-outcomes');
+  const grade = page.locator('#grade');
+  let sentence = 'skipped';
+  let presented = 0;
+  let evaluations = 0;
+  await page.route('**/api/exercises', route => route.fulfill({json:{
+    ...exercise, id:String(++presented), sentence_id:sentence,
+  }}));
+  await page.route('**/api/answers', route => {
+    evaluations++;
+    const {attempt} = route.request().postDataJSON();
+    if (sentence === 'missing') return route.fulfill({json:{}});
+    const rejected = attempt === 1 && [3, 9, 10].includes(sentence);
+    const finding = {severity:'error', code:'duplicate_particle', value:'を'};
+    return route.fulfill({json:{
+      ...result, attempt, accepted:!rejected, hinted:sentence === 1 || sentence === 10 && attempt === 2,
+      uses_target:attempt === 2 || [1, 2, 4, 5, 10].includes(sentence),
+      checks:{findings:rejected ? [finding, finding] : []},
+    }});
+  });
+  const next = async id => {
+    sentence = id;
+    await page.locator('#next-exercise').click();
+    await page.waitForFunction(() => document.querySelector('main').getAttribute('aria-busy') === 'false');
+  };
+  const submit = async answer => {
+    await page.locator('#answer').fill(answer);
+    await grade.evaluate(button => {
+      button.form.requestSubmit(button);
+      button.form.requestSubmit(button);
+    });
+    await page.waitForFunction(() => document.querySelector('main').getAttribute('aria-busy') === 'false');
+  };
+  await page.locator('#ui-language').selectOption('it');
+  await page.waitForFunction(() => document.getElementById('session-score').textContent === 'Nessuna frase valutata');
+  await next('skipped');
+  await next('missing');
+  await submit('学生です。');
+  assert.equal(await score.textContent(), 'Nessuna frase valutata');
+  assert.equal(await page.locator('#answer').inputValue(), '学生です。');
+
+  for (let id = 1; id <= 10; id++) {
+    await next(id);
+    await submit('学生です。');
+    if (id === 3) {
+      assert.match(await score.textContent(), /2 su 3 · 67%/);
+      assert.equal(await grade.isDisabled(), true);
+      await page.reload();
+      await page.locator('#feedback').waitFor();
+      assert.match(await score.textContent(), /2 su 3 · 67%/);
+      assert.equal(await page.locator('#answer').isEditable(), true);
+    }
+    if (id === 10) assert.match(await outcomes.textContent(), /9\/10 corrette · 7\/10 mirate/);
+    if ([3, 9, 10].includes(id)) await submit('私は学生です。');
+  }
+  assert.equal(await score.textContent(), 'Frasi corrette al primo tentativo: 7 su 10 · 70%');
+  assert.match(await outcomes.textContent(), /10\/10 corrette · 7\/10 mirate · 2 con suggerimenti · 8 corrette senza suggerimenti · 3 recuperate/);
+  assert.equal(evaluations, 14);
+  await next(3);
+  await submit('学生です。');
+  assert.match(await score.textContent(), /7 su 10 · 70%/);
+  await page.locator('#end-goal').click();
+  assert.match(await page.locator('#goal-summary-list li').first().textContent(), /Esempio ricorrente:.*を.*\(3 frasi\)/);
+  assert.equal(await score.textContent(), 'Nessuna frase valutata');
+
+  for (let id = 11; id <= 20; id++) {
+    await next(id);
+    await submit('学生です。');
+  }
+  assert.match(await score.textContent(), /10 su 10 · 100%/);
 });

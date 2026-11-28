@@ -20,7 +20,8 @@ It is practice software, not an official certification or a complete N5 syllabus
    goal requires a different form for every occurrence. A こ・そ・あ・ど goal requires a
    demonstrative. Learners can combine the two focuses.
 2. **Answer:** enter 1–500 Japanese characters. Optionally reveal one to three reference
-   translations. Submit once; repeating the same exercise returns the stored result.
+   translations. After a rejected first verdict, submit one revised answer for feedback.
+   Repeating a submission returns the stored verdict for that attempt.
 3. **Feedback:** see separate verdicts for translation correctness/naturalness and practice of the target structure, four 0–100 AI dimensions, deterministic findings,
    a priority fragment and minimal edit with a contextual reason, explained valid variants,
    and next review time. Meaning errors restate the intended meaning. Optional style and
@@ -52,17 +53,25 @@ It is practice software, not an official certification or a complete N5 syllabus
 - Every reference in focused practice must satisfy the confirmed goal. Synchronized,
   compatible N5 weaknesses are optional in focused practice. Feedback reports whether the
   answer met the goal separately from translation acceptance.
-- A focused session remains active as the learner requests another sentence and after
-  reload in the same tab. Ending the session or successfully generating with a changed
-  goal saves the previous goal and its started, corrected, and goal-met counts. The tab
-  retains these summaries across reload and clears them on sign-out.
+- A practice session remains active as the learner requests another sentence and after
+  reload in the same tab. Ending the session or successfully starting practice with a
+  different goal saves the previous summary. The tab retains summaries across reload
+  and clears them on sign-out.
+- The first-try score counts each sentence ID once, when it receives its first valid
+  verdict. Skips and provider failures contribute no verdict. The percentage rounds to
+  the nearest whole number. The summary tracks final correctness and target use
+  independently, using the revision verdict when available for the exercise that
+  supplied the first verdict. It also counts evaluated sentences with a revealed hint,
+  correct sentences without hints, and recoveries on the second attempt. A recurring
+  example requires the same deterministic error on first answers to at least two
+  distinct sentences. Pre-existing summaries retain their original counters.
 - Wrong prompt language, out-of-scope references, or absent required weakness targets are retried;
   final failure saves no generated exercise.
 - A deterministic error can reject an answer the model accepted. Scope observations cannot.
 - Revealing a hint caps scheduling quality at 2, even if the client omits that fact later.
 - Translating a review prompt preserves its original sentence and schedule.
-- Browser operations are serialized; failed requests preserve the current draft and
-  completed answers stay read-only until the next exercise.
+- Browser operations are serialized; failed requests preserve the current draft.
+  An accepted first answer or an evaluated revision stays read-only until the next exercise.
 - MCP synchronization saves edited settings first and reports partial source failures.
 - Failed provider evaluation saves no attempt. A completed answer is idempotent.
 - Correction attempts are recorded separately in history. The first answer determines the

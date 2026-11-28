@@ -9,6 +9,9 @@ All notable changes to JLPT Bun Dojo are documented here.
   correct Japanese misses the practice goal.
 - Retry the same sentence and compare with the first result, or try a new sentence on
   the same point. Corrections are recorded separately in history without advancing reviews.
+- Show first-try session accuracy for distinct evaluated sentences and keep separate counts
+  for translation correctness, target use, hints, and successful revisions. Keep the first
+  verdict's review schedule when evaluating a revision.
 
 - Show independent translation and target-structure verdicts in feedback and history. A natural
   alternative can be correct even when it uses different particles or omits the target.
@@ -26,7 +29,7 @@ All notable changes to JLPT Bun Dojo are documented here.
 - Redesign the study workspace with separate practice options, a focused writing sheet,
   responsive navigation, clearer feedback and bilingual success/error states.
 - Serialize browser operations to prevent mixed exercises, hints and evaluation results;
-  preserve drafts on failed requests and make completed answers read-only.
+  preserve drafts on failed requests and make accepted answers and evaluated revisions read-only.
 - Save settings before MCP sync, clear key inputs after saving, and show usable partial results.
 - Preserve sentence identity and review scheduling when translating a review prompt.
 - Count hints requested while evaluation is running; apply lexical weakness checks to

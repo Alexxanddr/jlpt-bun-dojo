@@ -7,7 +7,7 @@ if (!['it', 'en'].includes(preferredUi)) preferredUi = null;
 let ui = preferredUi || 'it';
 if (!['it', 'en'].includes(ui)) ui = 'it';
 let messages = {}, grammar = [], config, current, hinted = false, view = 'practice';
-let newGeneration = false, pending = false, lastResult = null;
+let newGeneration = false, pending = false, lastResult = null, gradedAnswer = '';
 let goalDraft = {goal: null}, goalRun = null, goalSummaries = [], restoredGoals = false;
 const goalStorage = 'practice_goals';
 const sameGoal = (goal) => JSON.stringify(goal) === JSON.stringify(goalRun?.goal ?? null);
@@ -68,13 +68,46 @@ function goalDescription(goal) {
   return parts.join(' · ');
 }
 function renderGoalSummaries() {
+  const [score, outcomes] = sessionLines(goalRun);
+  $('session-score').textContent = score;
+  $('session-outcomes').textContent = outcomes ?? '';
+  $('session-outcomes').hidden = !outcomes;
+  $('end-goal').hidden = !goalRun;
   $('goal-summaries').hidden = !goalSummaries.length;
-  $('goal-summary-list').replaceChildren(...goalSummaries.map(run => text('li',
-    format('goalSummary', {...run, goal: goalDescription(run.goal)}))));
+  $('goal-summary-list').replaceChildren(...goalSummaries.map(run => {
+    const goal = run.goal ? goalDescription(run.goal) : t('freePractice');
+    const lines = run.sentences ? [goal, ...sessionLines(run)] : [];
+    if (run.started !== undefined) lines.push(format('goalSummary', {...run, goal}));
+    return text('li', lines.join(' · '));
+  }));
+}
+function sessionLines(run) {
+  const sentences = Object.values(run?.sentences ?? {});
+  const total = sentences.length;
+  if (!total) return [t('sessionEmpty')];
+  const first = sentences.filter(sentence => sentence.first).length;
+  const correct = sentences.filter(sentence => sentence.correct).length;
+  const targeted = sentences.filter(sentence => sentence.targeted).length;
+  const hinted = sentences.filter(sentence => sentence.hinted).length;
+  const independent = sentences.filter(sentence => sentence.correct && !sentence.hinted).length;
+  const recovered = sentences.filter(sentence => !sentence.first && sentence.correct).length;
+  const lines = [format('sessionScore', {first, total, percent: Math.round(first * 100 / total)}),
+    format('sessionOutcomes', {correct, targeted, hinted, independent, recovered, total})];
+  const findings = new Map();
+  for (const sentence of sentences) {
+    for (const [code, value] of sentence.findings) {
+      const example = `${t(code)} (${value})`;
+      findings.set(example, (findings.get(example) ?? 0) + 1);
+    }
+  }
+  const recurring = [...findings].sort((a, b) => b[1] - a[1])[0];
+  if (recurring?.[1] >= 2) lines.push(format('sessionRecurring', {example: recurring[0], count: recurring[1]}));
+  return lines;
 }
 function saveGoalRun() {
-  const active = goalRun && {goalRun, current, lastResult, hinted,
-    answer: $('answer').value, hint: $('hint-text').textContent};
+  const active = goalRun && {goalRun, current, lastResult, hinted, gradedAnswer,
+    answer: $('answer').value, hint: $('hint-text').textContent,
+    mode: $('mode').value, category: $('category').value, newGeneration};
   try { sessionStorage.setItem(goalStorage, JSON.stringify({active, goalSummaries})); }
   catch { /* Practice stays available when browser storage is disabled or full. */ }
 }
@@ -96,7 +129,11 @@ function restoreGoalRun() {
   const active = saved.active;
   if (!active) return;
   ({goalRun, current, lastResult, hinted} = active);
-  $('goal-request').value = goalRun.request;
+  gradedAnswer = active.gradedAnswer ?? (lastResult ? active.answer : '');
+  $('goal-request').value = goalRun.request ?? '';
+  $('mode').value = active.mode ?? 'new';
+  $('category').value = active.category ?? '';
+  newGeneration = active.newGeneration ?? false;
   $('source-language').value = current.language;
   $('difficulty').value = current.difficulty;
   goalDraft = {goal: current.goal};
@@ -106,22 +143,26 @@ function restoreGoalRun() {
   $('hint-text').textContent = active.hint;
   displayExercise();
   if (lastResult) renderResult(lastResult);
+  renderGoalSummaries();
 }
 function archiveGoalRun() {
-  const {goal, started, answered, met} = goalRun;
-  goalSummaries.unshift({goal, started, answered, met});
+  const {request, ...summary} = goalRun;
+  goalSummaries.unshift(summary);
   goalRun = null;
   renderGoalSummaries();
   $('goal-summaries').open = true;
 }
 function resetAnswer() {
   lastResult = null;
+  gradedAnswer = '';
   hinted = false;
   $('answer').value = '';
   $('hint-text').textContent = '';
   $('char-count').textContent = '0 / 500';
   $('feedback').hidden = true;
 }
+const canRevise = () => lastResult?.accepted === false && lastResult.attempt !== 2;
+const normalizedAnswer = (answer) => answer.normalize('NFKC').trim();
 function updateGoalPreview() {
   const editing = !!$('goal-request').value.trim();
   const {goal, error} = goalDraft;
@@ -147,9 +188,12 @@ function syncExerciseOptions() {
   $('generate').checked = state.generate;
   $('generate').disabled = focused || state.generateDisabled;
   $('difficulty').disabled = state.difficultyDisabled;
-  $('grade').disabled = !current || !!lastResult;
-  $('answer').readOnly = !!lastResult;
-  $('hint').disabled = !current || hinted || !!lastResult;
+  const revising = canRevise();
+  $('grade').textContent = t(revising ? 'gradeRevision' : 'grade');
+  $('grade').disabled = !current || !!lastResult && (!revising
+    || normalizedAnswer($('answer').value) === normalizedAnswer(gradedAnswer));
+  $('answer').readOnly = !!lastResult && !revising;
+  $('hint').disabled = !current || hinted || !!lastResult && !revising;
   $('mode-help').textContent = t('modeHelp_' + $('mode').value);
 }
 async function translate(lang) {
@@ -414,14 +458,12 @@ $('exercise-form').onsubmit = e => {e.preventDefault();
   busy(e.submitter, async () => {
     const exercise = await api('exercises', request);
     if (goalRun && !sameGoal(goal)) archiveGoalRun();
-    if (goal) {
-      goalRun ??= {goal: exercise.goal, started: 0, answered: 0, met: 0};
-      goalRun.started++;
-      goalRun.request = $('goal-request').value;
-    }
+    goalRun ??= {goal: exercise.goal ?? null, sentences: {}};
+    if (goal) goalRun.request = $('goal-request').value;
     current = exercise;
     resetAnswer();
     displayExercise();
+    renderGoalSummaries();
     saveGoalRun();
   }).then(ok => { if (ok) $('answer').focus(); });
 };
@@ -431,7 +473,6 @@ function followUp(button, action) {
     const draft = action === 'retry' ? $('answer').value : '';
     current = exercise;
     resetAnswer();
-    if (goalRun && action === 'same-point') goalRun.started++;
     $('answer').value = draft;
     $('char-count').textContent = `${draft.length} / 500`;
     displayExercise();
@@ -453,26 +494,43 @@ $('end-goal').onclick = () => {
 };
 $('answer').oninput = () => {
   $('char-count').textContent = `${$('answer').value.length} / 500`;
+  syncExerciseOptions();
   if (goalRun) saveGoalRun();
 };
 $('answer-form').onsubmit=e=>{e.preventDefault();
-  if (!current || lastResult || !$('answer').value.trim()) return;
-  const request={exercise_id:current.id,answer:$('answer').value,hinted};
+  if ($('grade').disabled || !normalizedAnswer($('answer').value)) return;
+  const request={exercise_id:current.id,answer:$('answer').value,hinted,attempt:canRevise() ? 2 : 1};
   busy(e.submitter,async()=>{
     const result = await api('answers',request);
+    if (typeof result?.accepted !== 'boolean') throw new Error('invalid_provider_response');
+    gradedAnswer = request.answer;
+    hinted ||= result.hinted === true;
     renderResult(result);
-    if (goalRun) {
-      if (!result.retry_of) {
-        goalRun.answered++;
-        goalRun.met += Number(result.checks.goal?.met ?? false);
-      }
-      saveGoalRun();
+    const sentences = goalRun.sentences ??= {};
+    current.sentence_id ??= result.sentence_id;
+    const id = current.sentence_id ?? current.id;
+    const targeted = result.checks.goal?.met ?? result.uses_target;
+    if (!result.retry_of && request.attempt === 1 && !Object.hasOwn(sentences, id)) {
+      const findings = result.checks.findings.filter(finding => finding.severity === 'error');
+      const examples = new Map(findings.map(({code, value}) => [JSON.stringify([code, value]), [code, value]]));
+      sentences[id] = {exercise: current.id, first: result.accepted, correct: result.accepted,
+        targeted, hinted, findings: [...examples.values()]};
+    } else if (sentences[id] && (result.retry_of === sentences[id].exercise ||
+               request.attempt === 2 && sentences[id].exercise === current.id)) {
+      Object.assign(sentences[id], {correct: result.accepted, targeted, hinted: sentences[id].hinted || hinted});
     }
+    renderGoalSummaries();
+    saveGoalRun();
   });
 };
 $('hint').onclick=()=>busy($('hint'),async()=>{
   const r=await api(`exercises/${current.id}/hint`); hinted=true; $('hint-text').textContent=r.references.join(' / ');
-  if (goalRun) saveGoalRun();
+  const sentence = goalRun.sentences?.[current.sentence_id ?? current.id];
+  if (sentence?.exercise === current.id) {
+    sentence.hinted = true;
+    renderGoalSummaries();
+  }
+  saveGoalRun();
 });
 function settingsData() {
   const form = $('settings-form'), data = Object.fromEntries(new FormData(form));

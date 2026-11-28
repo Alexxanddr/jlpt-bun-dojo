@@ -13,7 +13,8 @@ Applied migrations are immutable; changes require a new numbered file.
 | `grammar` | `id TEXT PK`; non-null `category`, `title_it`, `title_en`, `description_it`, `description_en`, `pattern` | Reviewed teaching points. |
 | `sentences` | `id TEXT PK`; `grammar_id TEXT NOT NULL FK grammar`; nullable `prompt_it`, `prompt_en`; non-null JSON `refs`, `attribution` | Reviewed/imported/generated prompts and hidden references. |
 | `exercises` | `id TEXT PK`; `sentence_id TEXT NOT NULL FK sentences`; non-null `language`, `prompt`, JSON `refs`, `mode`, JSON `context` default `[]`, `created_at REAL`; `hinted INTEGER NOT NULL DEFAULT 0`; nullable JSON `goal` and `retry_of TEXT FK exercises` | One presented exercise snapshot. A correction attempt links to the first exercise. |
-| `attempts` | `id INTEGER PK`; `exercise_id TEXT NOT NULL UNIQUE FK exercises`; non-null `answer`, JSON `result`, `quality`, `hinted`, `created_at` | Idempotent evaluated answer. Index: `attempts_created(created_at)`. |
+| `attempts` | `id INTEGER PK`; `exercise_id TEXT NOT NULL UNIQUE FK exercises`; non-null `answer`, JSON `result`, `quality`, `hinted`, `created_at` | Idempotent first verdict. Index: `attempts_created(created_at)`. |
+| `revisions` | `exercise_id TEXT PK FK attempts(exercise_id)`, non-null JSON `result` | Idempotent second verdict following a rejected first answer. |
 | `reviews` | `sentence_id TEXT PK FK sentences`; non-null `repetitions`, `interval_days`, `ease`, `due` | Current SM-2 state per sentence. |
 | `journal` | `grammar_id TEXT PK FK grammar`; non-null JSON `observations`, `updated_at`, `resolved DEFAULT 0` | Latest actionable observation per grammar point. |
 | `settings` | `id INTEGER PK CHECK(id=1)`, `value TEXT NOT NULL` | Singleton non-secret settings JSON. |
@@ -55,3 +56,4 @@ The stored `result` preserves local checks, AI result, final acceptance, grammar
 weakness context, quality, optional local goal observations, and optional next-review timestamp. Journal upserts the
 latest first-attempt result when an answer is rejected or has suggestions/hard errors and resets
 `resolved` to false; resolving changes only that flag.
+History, aggregate statistics, review state, and the journal use first verdicts.

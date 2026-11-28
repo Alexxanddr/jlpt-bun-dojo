@@ -90,6 +90,7 @@ class AnswerRequest(StrictModel):
     exercise_id: str = Field(min_length=1, max_length=64)
     answer: str = Field(min_length=1, max_length=500)
     hinted: bool = False
+    attempt: int = Field(default=1, strict=True, ge=1, le=2)
 
 
 class Settings(StrictModel):

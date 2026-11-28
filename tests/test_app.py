@@ -127,6 +127,53 @@ def test_failure_does_not_persist_attempt(authenticated, monkeypatch):
     assert authenticated.get("/api/history").json() == []
 
 
+@pytest.mark.parametrize("mode", ["new", "cram"])
+def test_second_verdict_preserves_first_attempt_and_schedule(authenticated, monkeypatch, mode):
+    calls = []
+
+    async def evaluate(self, language, prompt, answer, grammar, checks):
+        calls.append(answer)
+        if answer == "失敗です。":
+            raise AIError("invalid_provider_response")
+        result = evaluation()
+        result.accepted = answer == "学生です。"
+        return result
+
+    monkeypatch.setattr(AIClient, "evaluate", evaluate)
+    with connect() as db:
+        sentence_id = db.execute("SELECT id FROM sentences WHERE prompt_it IS NOT NULL LIMIT 1").fetchone()[0]
+        db.execute("INSERT INTO reviews VALUES (?,2,6,2.5,0)", (sentence_id,))
+        before = dict(db.execute("SELECT * FROM reviews").fetchone())
+    response = authenticated.post("/api/exercises", json={"mode": mode}).json()
+    request = {"exercise_id": response["id"], "answer": "先生です。"}
+    revision = {**request, "attempt": 2, "answer": "学生です。"}
+    assert authenticated.post("/api/answers", json=revision).status_code == 409
+    first = authenticated.post("/api/answers", json=request).json()
+    assert not first["accepted"] and first["attempt"] == 1 and not first["hinted"]
+    assert authenticated.post("/api/answers", json={**revision, "answer": " 先生です。 "}).status_code == 409
+    assert authenticated.post("/api/answers", json={**revision, "answer": "失敗です。"}).status_code == 502
+    with connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM revisions").fetchone()[0] == 0
+        scheduled = dict(db.execute("SELECT * FROM reviews WHERE sentence_id=?",
+                                    (response["sentence_id"],)).fetchone())
+    if mode == "cram":
+        assert before == scheduled
+    else:
+        assert scheduled["due"] == first["next_review"] and scheduled["repetitions"] == 0
+    assert authenticated.get(f"/api/exercises/{response['id']}/hint").status_code == 200
+    second = authenticated.post("/api/answers", json=revision).json()
+    assert second["accepted"] and second["attempt"] == 2 and second["hinted"] and second["quality"] == 2
+    assert second["ai"]["scores"] == first["ai"]["scores"]
+    assert second["next_review"] == first.get("next_review")
+    assert authenticated.post("/api/answers", json=revision).json() == second
+    assert authenticated.post("/api/answers", json=request).json() == first
+    assert len(authenticated.get("/api/history").json()) == 1
+    assert calls == ["先生です。", "失敗です。", "学生です。"]
+    with connect() as db:
+        assert scheduled == dict(db.execute("SELECT * FROM reviews WHERE sentence_id=?",
+                                            (response["sentence_id"],)).fetchone())
+
+
 def test_generation_and_hint(authenticated, monkeypatch):
     async def generate(*args, **kwargs):
         assert "学" in kwargs["allowed_kanji"]

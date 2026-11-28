@@ -62,8 +62,12 @@ sequenceDiagram
   API->>Local: NFKC, Sudachi, scope, duplicate-particle and goal checks
   API->>AI: prompt + answer + grammar + checks
   AI-->>API: strict Evaluation schema
-  API->>API: hard-error override, quality, hint cap, SM-2
-  API->>DB: atomic attempt/review/journal update
+  API->>API: hard-error override, quality and hint cap
+  alt first verdict
+    API->>DB: atomic attempt/review/journal update
+  else revision
+    API->>DB: store revision feedback
+  end
   API-->>UI: separated checks and AI advice
 ```
 
@@ -85,11 +89,11 @@ when configured. Request/response models and limits are defined in `models.py`.
 | `GET`, `PUT /api/settings` | Return redacted settings/provider status; validate and save configuration/secrets. |
 | `GET /api/grammar` | Return reviewed grammar rows ordered by ID. |
 | `POST /api/mcp/sync` | Refresh the in-memory weakness cache. |
-| `POST /api/exercises` | Select/generate and persist an exercise snapshot. |
+| `POST /api/exercises` | Select/generate and persist an exercise snapshot and return its sentence ID. |
 | `POST /api/exercises/{id}/retry` | Copy an answered exercise and return the first outcome for comparison. |
 | `POST /api/exercises/{id}/same-point` | Select or generate a different sentence with the same grammar point and goal. |
 | `GET /api/exercises/{id}/hint` | Mark the exercise hinted and reveal references. |
-| `POST /api/answers` | Evaluate once, persist result, update review/journal, return feedback. |
+| `POST /api/answers` | Evaluate and persist the first verdict, updating review/journal as applicable. A request with `attempt: 2` evaluates one revision after rejection and persists feedback separately. |
 | `GET /api/history` | Return the latest 100 joined attempts. |
 | `GET /api/journal` | Return journal rows with localized grammar titles. |
 | `POST /api/journal/{grammar_id}/resolve` | Mark one grammar observation revisited. |

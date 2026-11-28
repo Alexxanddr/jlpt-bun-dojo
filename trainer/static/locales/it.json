@@ -27,6 +27,7 @@
   "exerciseEmpty": "Scegli le opzioni e prepara una frase. Parti dalla raccolta oppure chiedi all’AI qualcosa di nuovo.",
   "yourAnswer": "La tua frase in giapponese",
   "grade": "Valuta la frase",
+  "gradeRevision": "Valuta la correzione",
   "hint": "Mostra un esempio",
   "certainChecks": "Controlli verificabili",
   "scopeNote": "Una parola assente dalle liste è un limite del dataset, non una prova di errore. I controlli non certificano tutta la grammatica.",
@@ -106,6 +107,8 @@
   "authentication_required": "Accedi con la password dell’istanza.",
   "invalid_credentials": "Password non valida.",
   "invalid_input": "Controlla i campi inseriti.",
+  "answer_unchanged": "Modifica la risposta prima di inviare una correzione.",
+  "revision_unavailable": "Puoi correggere la frase dopo un primo verdetto negativo.",
   "invalid_endpoint": "Inserisci un endpoint HTTP o HTTPS valido, senza credenziali nell’URL.",
   "invalid_origin": "Origine non autorizzata. Verifica APP_ORIGIN sul server.",
   "rate_limited": "Troppe richieste. Attendi un minuto.",
@@ -179,6 +182,11 @@
   "goalMet": "Obiettivo raggiunto.",
   "goalMissed": "Obiettivo da raggiungere.",
   "goalSummaries": "Riepiloghi delle sessioni precedenti",
+  "freePractice": "Pratica libera",
+  "sessionEmpty": "Nessuna frase valutata",
+  "sessionScore": "Frasi corrette al primo tentativo: {first} su {total} · {percent}%",
+  "sessionOutcomes": "{correct}/{total} corrette · {targeted}/{total} mirate · {hinted} con suggerimenti · {independent} corrette senza suggerimenti · {recovered} recuperate al secondo tentativo",
+  "sessionRecurring": "Esempio ricorrente: {example} ({count} frasi)",
   "goalSummary": "{goal} · Frasi iniziate {started}, corrette {answered}, con obiettivo raggiunto {met}",
   "generated_missed_goal": "Il modello non ha generato una frase adatta al tuo obiettivo. Riprova o modifica l’obiettivo."
 }

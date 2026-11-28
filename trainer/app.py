@@ -28,7 +28,7 @@ from trainer.practice_goal import (
     next_demonstrative,
     used_weaknesses,
 )
-from trainer.tokenizer import tokenize
+from trainer.tokenizer import normalize, tokenize
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -256,7 +256,7 @@ async def follow_up(exercise_id: str, action: Literal["retry", "same-point"],
                        (eid, previous["sentence_id"], previous["language"], previous["prompt"], previous["refs"],
                         previous["context"], time.time(), previous["goal"],
                         bool(previous["hinted"] or original["hinted"]), original_id))
-            return {"id": eid, "prompt": previous["prompt"], "language": previous["language"], "grammar": grammar,
+            return {"id": eid, "sentence_id": previous["sentence_id"], "prompt": previous["prompt"], "language": previous["language"], "grammar": grammar,
                     "difficulty": difficulty, "weaknesses": json.loads(previous["context"]),
                     "attribution": previous["attribution"],
                     "goal": goal.model_dump() if goal else None,
@@ -384,7 +384,7 @@ async def create_exercise(value: ExerciseRequest, previous: sqlite3.Row | None =
                    "VALUES (?,?,?,?,?,?,?,?,?)", (
             eid, sentence["id"], value.language, prompt, json.dumps(refs), value.mode,
             json.dumps(context), time.time(), goal.model_dump_json() if goal else None))
-    return {"id": eid, "prompt": prompt, "grammar": grammar, "language": value.language,
+    return {"id": eid, "sentence_id": sentence["id"], "prompt": prompt, "grammar": grammar, "language": value.language,
             "difficulty": value.difficulty, "weaknesses": context, "attribution": sentence["attribution"],
             **({"goal": goal.model_dump()} if goal else {})}
 
@@ -406,13 +406,25 @@ async def answer(value: AnswerRequest):
         raise HTTPException(422, "invalid_input")
     async with ai_lock:
         with connect() as db:
-            existing = db.execute("SELECT result FROM attempts WHERE exercise_id=?", (value.exercise_id,)).fetchone()
-            if existing:
-                return json.loads(existing[0])
+            first = db.execute("SELECT a.answer,a.result,a.hinted,e.sentence_id FROM attempts a "
+                               "JOIN exercises e ON e.id=a.exercise_id WHERE a.exercise_id=?",
+                               (value.exercise_id,)).fetchone()
+            prior = json.loads(first["result"]) if first else None
+            if prior is not None and value.attempt == 1:
+                return {"sentence_id": first["sentence_id"], "hinted": bool(first["hinted"]), **prior}
             row = db.execute("SELECT e.*, s.grammar_id FROM exercises e JOIN sentences s "
                              "ON s.id=e.sentence_id WHERE e.id=?", (value.exercise_id,)).fetchone()
             if row is None:
                 raise HTTPException(404, "not_found")
+            if value.attempt == 2:
+                if prior is None or prior["accepted"]:
+                    raise HTTPException(409, "revision_unavailable")
+                revision = db.execute("SELECT result FROM revisions WHERE exercise_id=?",
+                                      (value.exercise_id,)).fetchone()
+                if revision:
+                    return json.loads(revision["result"])
+                if normalize(value.answer) == normalize(first["answer"]):
+                    raise HTTPException(409, "answer_unchanged")
             e = dict(row)
             grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (e["grammar_id"],)).fetchone())
             vocab = {r[0] for r in db.execute("SELECT term FROM n5_vocab")}
@@ -428,14 +440,20 @@ async def answer(value: AnswerRequest):
         score = min(evaluation.scores.model_dump().values())
         quality = min(2, score // 20) if not accepted else max(3, min(5, score // 20))
         with connect() as db:
-            used_hint = bool(value.hinted or db.execute(
+            used_hint = bool(value.hinted or (first and first["hinted"]) or db.execute(
                 "SELECT hinted FROM exercises WHERE id=?", (e["id"],)).fetchone()[0])
         if used_hint:
             quality = min(quality, 2)
         result = {"checks": checks, "ai": evaluation.model_dump(), "accepted": accepted,
                   **({"retry_of": e["retry_of"]} if e["retry_of"] else {}),
                   "uses_target": checks["goal"]["met"] if e["goal"] else evaluation.uses_target,
-                  "grammar": grammar, "weaknesses": json.loads(e["context"]), "quality": quality}
+                  "grammar": grammar, "weaknesses": json.loads(e["context"]), "quality": quality,
+                  "hinted": used_hint, "attempt": value.attempt, "sentence_id": e["sentence_id"]}
+        if prior is not None:
+            result["next_review"] = prior.get("next_review")
+            with connect() as db:
+                db.execute("INSERT INTO revisions VALUES (?,?)", (e["id"], json.dumps(result)))
+            return result
         now = time.time()
         with connect() as db:
             db.execute("INSERT INTO attempts(exercise_id,answer,result,quality,hinted,created_at) VALUES (?,?,?,?,?,?)",

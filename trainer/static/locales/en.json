@@ -27,6 +27,7 @@
   "exerciseEmpty": "Choose your practice options, then prepare a sentence. Start with the sentence library or ask AI for something new.",
   "yourAnswer": "Your sentence in Japanese",
   "grade": "Evaluate sentence",
+  "gradeRevision": "Evaluate revision",
   "hint": "Show an example",
   "certainChecks": "Verifiable checks",
   "scopeNote": "A word missing from the lists is a dataset limitation, not proof of an error. Checks do not certify all grammar.",
@@ -106,6 +107,8 @@
   "authentication_required": "Sign in with the instance password.",
   "invalid_credentials": "Invalid password.",
   "invalid_input": "Check the entered fields.",
+  "answer_unchanged": "Change your answer before submitting a revision.",
+  "revision_unavailable": "A revision requires a rejected first answer.",
   "invalid_endpoint": "Enter a valid HTTP or HTTPS endpoint without credentials in the URL.",
   "invalid_origin": "Origin not allowed. Check APP_ORIGIN on the server.",
   "rate_limited": "Too many requests. Wait a minute.",
@@ -179,6 +182,11 @@
   "goalMet": "Practice goal met.",
   "goalMissed": "Practice goal missed.",
   "goalSummaries": "Previous session summaries",
+  "freePractice": "Free practice",
+  "sessionEmpty": "No sentences evaluated",
+  "sessionScore": "Sentences correct on the first try: {first} out of {total} · {percent}%",
+  "sessionOutcomes": "{correct}/{total} correct · {targeted}/{total} used the target · {hinted} with hints · {independent} correct without hints · {recovered} recovered on the second try",
+  "sessionRecurring": "Recurring example: {example} ({count} sentences)",
   "goalSummary": "{goal} · {started} started, {answered} corrected, {met} met the goal",
   "generated_missed_goal": "The model could not generate a sentence that meets your goal. Try again or edit the goal."
 }

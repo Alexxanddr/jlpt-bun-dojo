@@ -57,11 +57,12 @@ verifiable checks and model output as probabilistic judgment.
 The minimum of the four scores drives quality. A rejected answer maps to
 `min(2, floor(min_score/20))`; an accepted answer maps to
 `max(3, min(5, floor(min_score/20)))`. A server-recorded or client-reported hint caps
-quality at 2. Initial attempts outside cram feed this quality into the SM-2 transition documented
-in [DATA_MODEL.md](DATA_MODEL.md).
+quality at 2. The first verdict in a non-cram exercise feeds this quality into the
+SM-2 transition documented in [DATA_MODEL.md](DATA_MODEL.md). A revision receives its
+own analytical scores and quality while retaining the first verdict's review date.
 
 ## Failure behavior
 
-Provider/schema/refusal/truncation failure returns a stable error and stores no attempt.
-Repeating an already evaluated exercise returns its prior stored result. Model content
-cannot create deterministic findings or erase the duplicate-particle override.
+Provider/schema/refusal/truncation failure returns a stable error and stores no verdict.
+Repeating submission for the same exercise and attempt number returns its stored verdict.
+Model content cannot create deterministic findings or erase the duplicate-particle override.

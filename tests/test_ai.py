@@ -44,13 +44,13 @@ def test_no_free_text_fallback(content):
         asyncio.run(AIClient(Settings(), transport).generate("it", {}, []))
 
 
-@pytest.mark.parametrize("target", [None, "false"])
-def test_missing_or_coerced_structure_verdict_is_rejected(target):
+@pytest.mark.parametrize(("field", "value"), [("accepted", None), ("uses_target", None), ("uses_target", "false")])
+def test_missing_or_coerced_verdict_is_rejected(field, value):
     data = evaluation().model_dump()
-    if target is None:
-        del data["uses_target"]
+    if value is None:
+        del data[field]
     else:
-        data["uses_target"] = target
+        data[field] = value
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"choices": [
         {"finish_reason": "stop", "message": {"content": json.dumps(data)}}]}))
     with pytest.raises(AIError, match="^invalid_provider_response$"):
