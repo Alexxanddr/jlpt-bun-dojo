@@ -484,7 +484,9 @@ def test_focused_reviewed_reuse_and_bounded_semantic_failure(authenticated, monk
         if schema is Generated:
             assert data["requested_demonstrative"] == "それ"
             if len(calls) > 1:
-                assert data["validation_issues"] == [{"code": "meaning_mismatch"}]
+                assert data["validation_issues"] == [{"code": "meaning_mismatch",
+                                                      "rejected_prompt": "Is that a cat?",
+                                                      "rejected_references": ["それは本ですか。"]}]
             return Generated(prompt="Is that a cat?", references=["それは本ですか。"])
         return schema(verdict="meaning_mismatch")
 
@@ -508,3 +510,19 @@ def test_reviewed_particle_exercise_at_each_level(authenticated, level, count):
     exercise = authenticated.post("/api/exercises", json={"difficulty": level, "goal": goal}).json()
     assert exercise["attribution"] == "Original / MIT"
     assert exercise["difficulty"] == level
+
+
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_distinct_particle_rotation_survives_provider_outage(authenticated, monkeypatch, language):
+    async def offline(*args, **kwargs):
+        pytest.fail("The standard particle rotation should work offline")
+
+    monkeypatch.setattr(AIClient, "generate", offline)
+    recent = []
+    for _ in range(15):
+        response = authenticated.post("/api/exercises", json={
+            "language": language, "goal": {"particles": {"minimum": 4, "maximum": 5, "distinct": True}}})
+        assert response.status_code == 200, response.text
+        item = response.json()
+        assert item["sentence_id"] not in recent[-12:]
+        recent.append(item["sentence_id"])

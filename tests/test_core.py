@@ -37,7 +37,7 @@ def test_seed_idempotent(client):
     initialize()
     with connect() as db:
         assert db.execute("SELECT COUNT(*) FROM grammar").fetchone()[0] == 26
-        assert db.execute("SELECT COUNT(*) FROM sentences").fetchone()[0] == 29
+        assert db.execute("SELECT COUNT(*) FROM sentences").fetchone()[0] == 41
 
 
 def test_i18n_parity():

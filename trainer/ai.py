@@ -147,7 +147,9 @@ class AIClient:
         kanji = set(allowed_kanji)
         attempts = 3 if goal or context or difficulty == "challenging" else 2
         goal_instructions = (
-            " The practice_goal is required in every Japanese reference. "
+            " Compose one natural Japanese reference first, then translate its exact meaning into the prompt. "
+            "On a review failure, correct the supplied rejected pair. "
+            "The practice_goal is required in every Japanese reference. "
             "Count particle occurrences in one sentence, including repeated forms unless distinct is true. "
             "When distinct is true, every particle occurrence must have a different form. "
             "When demonstratives is true, use a Japanese こ・そ・あ・ど demonstrative, and make the intended "
@@ -175,7 +177,8 @@ class AIClient:
                 + goal_instructions,
                 {"language": language_name, "difficulty": difficulty, "grammar": grammar,
                  "weaknesses": context, "reference": reference,
-                 "allowed_kanji": allowed_kanji, "allowed_vocabulary": allowed_vocabulary,
+                 "allowed_kanji": allowed_kanji, "allowed_vocabulary": (
+                     "\n".join(allowed_vocabulary) if allowed_vocabulary is not None else None),
                  "validation_issues": issues, "recent_references": recent_refs,
                  **({"practice_goal": goal.model_dump(), "requested_demonstrative": demonstrative} if goal else {})})
             generated = Generated.model_validate(result)
@@ -226,7 +229,8 @@ class AIClient:
                 verdict = ExerciseReview.model_validate(review).verdict
                 if verdict != "ready":
                     error_code = "generated_missed_goal"
-                    issues = [{"code": verdict}]
+                    issues = [{"code": verdict, "rejected_prompt": generated.prompt,
+                               "rejected_references": generated.references}]
                     continue
                 generated.prompt = prompt
             return generated

@@ -30,7 +30,11 @@ REVIEWED = {
     "easy": ("seed-possession", "seed-request", "seed-adjective-negative", "seed-copula", "seed-object",
              "seed-destination", "seed-question", "seed-easy-school", "tatoeba-219639-i-adjective"),
     "standard": ("seed-location", "seed-from-to", "seed-existence", "seed-past-negative",
-                 "seed-standard-bakery"),
+                 "seed-standard-bakery",
+                 "seed-standard-library", "seed-standard-lunch", "seed-standard-train",
+                 "seed-standard-park", "seed-standard-music", "seed-standard-water",
+                 "seed-standard-letter", "seed-standard-bus", "seed-standard-school",
+                 "seed-standard-tea", "seed-standard-picture", "seed-standard-breakfast"),
     "challenging": ("seed-because", "seed-challenging-tea"),
 }
 

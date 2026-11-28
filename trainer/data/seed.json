@@ -453,6 +453,114 @@
       ]
     },
     {
+      "id": "seed-standard-library",
+      "grammar_id": "particle-practice",
+      "it": "La domenica leggo un libro a scuola con un amico.",
+      "en": "On Sundays I read a book at school with a friend.",
+      "refs": [
+        "にちようびにともだちと学校で本を読みます。"
+      ]
+    },
+    {
+      "id": "seed-standard-lunch",
+      "grammar_id": "particle-practice",
+      "it": "Alle sette mangio il pane a scuola con mio padre.",
+      "en": "At seven I eat bread at school with my father.",
+      "refs": [
+        "七時に父と学校でパンを食べます。"
+      ]
+    },
+    {
+      "id": "seed-standard-train",
+      "grammar_id": "particle-practice",
+      "it": "Alle otto vado da casa a scuola in treno.",
+      "en": "At eight I go from home to school by train.",
+      "refs": [
+        "八時にうちから学校へ電車で行きます。"
+      ]
+    },
+    {
+      "id": "seed-standard-park",
+      "grammar_id": "particle-practice",
+      "it": "Il lunedì leggo un libro al parco con mia madre.",
+      "en": "On Mondays I read a book at the park with my mother.",
+      "refs": [
+        "月ようびに母とこうえんで本を読みます。"
+      ]
+    },
+    {
+      "id": "seed-standard-music",
+      "grammar_id": "particle-practice",
+      "it": "Io ascolto musica a casa con mio padre.",
+      "en": "I listen to music at home with my father.",
+      "refs": [
+        "私は父とうちでおんがくを聞きます。"
+      ]
+    },
+    {
+      "id": "seed-standard-water",
+      "grammar_id": "particle-practice",
+      "it": "Io compro l’acqua al negozio con mia madre.",
+      "en": "I buy water at the shop with my mother.",
+      "refs": [
+        "私は母と店で水を買います。"
+      ]
+    },
+    {
+      "id": "seed-standard-letter",
+      "grammar_id": "particle-practice",
+      "it": "Io scrivo una lettera a mia madre in camera mia.",
+      "en": "I write a letter to my mother in my room.",
+      "refs": [
+        "私はへやで母にてがみを書きます。"
+      ]
+    },
+    {
+      "id": "seed-standard-bus",
+      "grammar_id": "particle-practice",
+      "it": "Mio padre va da casa alla stazione in autobus.",
+      "en": "My father goes from home to the station by bus.",
+      "refs": [
+        "父はうちからバスで駅へ行きます。"
+      ]
+    },
+    {
+      "id": "seed-standard-school",
+      "grammar_id": "particle-practice",
+      "it": "Il venerdì studio il giapponese a scuola con un amico.",
+      "en": "On Fridays I study Japanese at school with a friend.",
+      "refs": [
+        "金ようびにともだちと学校で日本語をべんきょうします。"
+      ]
+    },
+    {
+      "id": "seed-standard-tea",
+      "grammar_id": "particle-practice",
+      "it": "Io bevo il tè a casa con mia sorella minore.",
+      "en": "I drink tea at home with my younger sister.",
+      "refs": [
+        "私はいもうととうちでお茶を飲みます。"
+      ]
+    },
+    {
+      "id": "seed-standard-picture",
+      "grammar_id": "particle-practice",
+      "it": "Il sabato faccio una foto al parco con mia madre.",
+      "en": "On Saturdays I take a photo in the park with my mother.",
+      "refs": [
+        "どようびに母とこうえんでしゃしんをとります。"
+      ]
+    },
+    {
+      "id": "seed-standard-breakfast",
+      "grammar_id": "particle-practice",
+      "it": "Mio padre mangia un uovo a casa alle sette.",
+      "en": "My father eats an egg at home at seven.",
+      "refs": [
+        "父は七時にうちでたまごを食べます。"
+      ]
+    },
+    {
       "id": "seed-challenging-tea",
       "grammar_id": "particle-practice",
       "it": "Torno a casa in autobus e bevo un tè con mia madre.",

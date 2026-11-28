@@ -4,6 +4,9 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Add twelve bilingual standard exercises for rotating through four distinct particles offline.
+- Compact the vocabulary sent for generation and give focused retries the rejected translation pair.
+
 - Add direct OpenCode Go for exercise generation, focused review, and evaluation.
 - Raise the configurable output-token ceiling to 128,000 and identify authentication, quota, and timeout errors.
 
