@@ -163,6 +163,19 @@ def test_opencode_provider_errors_do_not_retry(monkeypatch, status, code):
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize(("body", "code"), [
+    ({"error": {"type": "server_error", "message": "Model bad-id isn't included in OpenCode Go."}},
+     "provider_model_unavailable"),
+    ({"error": {"type": "server_error", "message": "other invalid parameter"}}, "provider_failed"),
+])
+def test_opencode_model_error_requires_provider_evidence(monkeypatch, body, code):
+    monkeypatch.setenv("OPENCODE_API_KEY", "dummy-go")
+    transport = httpx.MockTransport(lambda request: httpx.Response(400, json=body))
+    client = AIClient(Settings(evaluation_provider="opencode"), transport)
+    with pytest.raises(AIError, match=f"^{code}$"):
+        asyncio.run(client.evaluate("en", "I read a book.", "本を読みます。", {}, {}))
+
+
 def test_opencode_missing_key_does_not_use_compatible_key(monkeypatch):
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     client = AIClient(Settings(evaluation_provider="opencode", openai_api_key="dummy-compatible"),

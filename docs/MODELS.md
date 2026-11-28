@@ -35,8 +35,8 @@ See the [Go plans and usage](https://opencode.ai/docs/console/go/) and
 Requests have a 60-second timeout, do not follow redirects, and accept at most 256 KiB.
 Only `finish_reason=stop` and a Pydantic-valid schema response succeed.
 HTTP 401 maps to `provider_key_rejected`, 402 to `provider_quota_exhausted`, 429
-to `provider_rate_limited`, and an OpenCode Go 404 to
-`provider_model_unavailable`. Transport timeouts map to `provider_timeout`.
+to `provider_rate_limited`, and an OpenCode Go 404 or an explicit
+model exclusion in its 400 response to `provider_model_unavailable`. Transport timeouts map to `provider_timeout`.
 Other HTTP and transport failures are redacted to `provider_failed`.
 Malformed/schema-invalid output gets one corrective retry.
 Output-limit truncation returns `provider_incomplete` immediately so the learner can

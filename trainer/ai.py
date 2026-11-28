@@ -29,6 +29,16 @@ def endpoint_url(value: str):
     return value.rstrip("/")
 
 
+def opencode_model_unavailable(body: bytearray) -> bool:
+    try:
+        error = json.loads(body)["error"]
+        message = error.get("message", "")
+        return (error.get("type") == "server_error" and isinstance(message, str)
+                and message.startswith("Model ") and " isn't included in OpenCode Go." in message)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 class AIClient:
     def __init__(self, settings: Settings, transport=None):
         self.settings = settings
@@ -76,12 +86,18 @@ class AIClient:
                                              transport=self.transport, trust_env=provider != "opencode") as client:
                     async with client.stream("POST", base + "/chat/completions",
                                              headers=headers, json=payload) as r:
-                        r.raise_for_status()
+                        model_error = provider == "opencode" and r.status_code == 400
+                        if not model_error:
+                            r.raise_for_status()
                         body = bytearray()
                         async for chunk in r.aiter_bytes():
                             body.extend(chunk)
                             if len(body) > 262144:
+                                r.raise_for_status()
                                 raise AIError("invalid_provider_response")
+                        if model_error and opencode_model_unavailable(body):
+                            raise AIError("provider_model_unavailable")
+                        r.raise_for_status()
                 response = json.loads(body)
                 choice = response["choices"][0]
                 if choice.get("finish_reason") == "length":
@@ -217,9 +233,11 @@ class AIClient:
         raise AIError(error_code)
 
     async def evaluate(self, language, prompt, answer, grammar, checks) -> Evaluation:
+        language_name = {"it": "Italian", "en": "English"}[language]
         result = await self.structured("evaluation", Evaluation,
             "Evaluate a Japanese N5 translation for grammar, vocabulary, register and intent (0..100). "
-            "All feedback prose MUST use the given source language (it=Italian, en=English). "
+            f"Write every feedback explanation and reason in {language_name}, including the priority reason "
+            "and each variant reason. Keep Japanese examples and correction fragments in Japanese. "
             "Parenthesized pointing context sets the scene and does not need translating. "
             "Set accepted when the translation preserves the source meaning and is grammatical and natural. "
             "Accept omitted subjects, kana, synonyms, plausible word orders and alternative particles "
