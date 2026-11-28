@@ -4,6 +4,9 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Add direct OpenCode Go for exercise generation, focused review, and evaluation.
+- Raise the configurable output-token ceiling to 128,000 and identify authentication, quota, and timeout errors.
+
 - Preserve first-try accuracy when a learner uses the separate retry button.
 - Report target disagreements and missing verdicts by case ID in the grading benchmark.
 

@@ -2,6 +2,7 @@ import json
 import logging
 import os
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -32,6 +33,7 @@ class AIClient:
     def __init__(self, settings: Settings, transport=None):
         self.settings = settings
         self.transport = transport
+        self.opencode_session = f"ses_{uuid4().hex}"
 
     async def structured(self, purpose: str, schema: type[BaseModel], instructions: str, data: dict):
         provider = getattr(self.settings, f"{purpose}_provider")
@@ -41,10 +43,17 @@ class AIClient:
             key = self.settings.openrouter_api_key or os.getenv("OPENROUTER_API_KEY", "")
             if not key:
                 raise AIError("provider_not_configured")
+        elif provider == "opencode":
+            base = "https://opencode.ai/inference/go/openai/v1"
+            key = os.getenv("OPENCODE_API_KEY", "").strip()
+            if not key:
+                raise AIError("provider_not_configured")
         else:
             base = endpoint_url(self.settings.openai_base_url)
             key = self.settings.openai_api_key or os.getenv("OPENAI_API_KEY", "")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
+        if provider == "opencode":
+            headers.update({"User-Agent": "JLPT-Bun-Dojo/1.0", "X-OpenCode-Session": self.opencode_session})
         payload = {
             "model": model, "temperature": getattr(self.settings, f"{purpose}_temperature"),
             "max_tokens": getattr(self.settings, f"{purpose}_max_tokens"),
@@ -64,7 +73,7 @@ class AIClient:
         for attempt in range(2):
             try:
                 async with httpx.AsyncClient(timeout=60, follow_redirects=False,
-                                             transport=self.transport) as client:
+                                             transport=self.transport, trust_env=provider != "opencode") as client:
                     async with client.stream("POST", base + "/chat/completions",
                                              headers=headers, json=payload) as r:
                         r.raise_for_status()
@@ -83,7 +92,14 @@ class AIClient:
             except httpx.HTTPStatusError as exc:
                 logger.warning("AI HTTP error: purpose=%s provider=%s status=%s",
                                purpose, provider, exc.response.status_code)
-                code = "provider_rate_limited" if exc.response.status_code == 429 else "provider_failed"
+                status = exc.response.status_code
+                code = {
+                    401: "provider_key_rejected",
+                    402: "provider_quota_exhausted",
+                    429: "provider_rate_limited",
+                }.get(status, "provider_failed")
+                if provider == "opencode" and status == 404:
+                    code = "provider_model_unavailable"
                 raise AIError(code) from None
             except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
                 logger.warning("Invalid AI response: purpose=%s provider=%s type=%s attempt=%s",
@@ -98,6 +114,8 @@ class AIClient:
                         "Use the specified field types and no markdown. Keep explanations concise."})
                     continue
                 raise AIError("invalid_provider_response") from None
+            except httpx.TimeoutException:
+                raise AIError("provider_timeout") from None
             except httpx.HTTPError:
                 # Provider bodies may contain credentials or submitted text; never return or log them.
                 raise AIError("provider_failed") from None

@@ -182,10 +182,12 @@ def load_settings():
 
 @app.get("/api/settings")
 async def settings():
-    return {"settings": load_settings(), "authentication_enabled": authentication_enabled(),
+    config = load_settings()
+    return {"settings": config, "authentication_enabled": authentication_enabled(),
             "demo_mode": demo_mode(), "providers": {
-        "openai_key_configured": bool(load_settings().openai_api_key),
-        "openrouter_key_configured": bool(load_settings().openrouter_api_key),
+        "openai_key_configured": bool(config.openai_api_key),
+        "openrouter_key_configured": bool(config.openrouter_api_key),
+        "opencode_key_configured": bool(os.getenv("OPENCODE_API_KEY", "").strip()),
         "mcp_configured": bool(os.getenv("BUNPRO_MCP_COMMAND") or os.getenv("WANIKANI_MCP_COMMAND")),
     }}
 

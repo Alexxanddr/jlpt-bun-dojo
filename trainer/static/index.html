@@ -388,6 +388,7 @@
 <select name="generation_provider">
 <option value="openai">OpenAI-compatible</option>
 <option value="openrouter">OpenRouter</option>
+<option value="opencode">OpenCode Go</option>
 </select>
 </label>
 <label>
@@ -403,7 +404,7 @@
 <label>
 <span data-i18n="maxTokens">
 </span>
-<input name="generation_max_tokens" type="number" min="128" max="8192" required>
+<input name="generation_max_tokens" type="number" min="128" max="128000" required>
 </label>
 </fieldset>
 <fieldset>
@@ -415,6 +416,7 @@
 <select name="evaluation_provider">
 <option value="openai">OpenAI-compatible</option>
 <option value="openrouter">OpenRouter</option>
+<option value="opencode">OpenCode Go</option>
 </select>
 </label>
 <label>
@@ -430,7 +432,7 @@
 <label>
 <span data-i18n="maxTokens">
 </span>
-<input name="evaluation_max_tokens" type="number" min="128" max="8192" required>
+<input name="evaluation_max_tokens" type="number" min="128" max="128000" required>
 </label>
 </fieldset>
 </div>

@@ -13,10 +13,32 @@ require strict `response_format: json_schema` support.
   sends `provider.require_parameters=true` so the routed backend must accept requested
   parameters. `openrouter/free` may choose different free backends.
 
+- `opencode`: OpenCode Go at the fixed
+  `https://opencode.ai/inference/go/openai/v1/chat/completions` endpoint. Uses
+  `OPENCODE_API_KEY` as a Bearer token and sends a Dojo user agent and an opaque
+  session ID. Generation and its focused review use the generation profile.
+  The saved compatible base URL and HTTP proxy environment are bypassed.
+
+Use `gpt-6-luna` for OpenCode Go. The Go model catalog advertises structured
+output, a 1,050,000-token context, and up to 128,000 output tokens. The Dojo
+accepts budgets from 128 through 128,000 for both purposes. Select a budget at
+or below the model's own limit. The default stays at 2,000 and saved budgets
+are preserved. The HTTP byte cap is a separate limit.
+
+On November 28, 2026, Go listed $10/month for the base subscription and
+`gpt-6-luna` list prices of $0.10 input and $0.50 output per million tokens
+at ordinary context lengths. Go usage draws against shared rolling, weekly,
+and monthly allowances. Extra Usage is a workspace billing setting.
+See the [Go plans and usage](https://opencode.ai/docs/console/go/) and
+[model catalog](https://opencode.ai/docs/console/api/models/).
+
 Requests have a 60-second timeout, do not follow redirects, and accept at most 256 KiB.
-Only `finish_reason=stop` and a Pydantic-valid schema response succeed. HTTP 429 maps to
-`provider_rate_limited`; other HTTP/transport failures and malformed envelopes are
-redacted to stable codes. Malformed/schema-invalid output gets one corrective retry.
+Only `finish_reason=stop` and a Pydantic-valid schema response succeed.
+HTTP 401 maps to `provider_key_rejected`, 402 to `provider_quota_exhausted`, 429
+to `provider_rate_limited`, and an OpenCode Go 404 to
+`provider_model_unavailable`. Transport timeouts map to `provider_timeout`.
+Other HTTP and transport failures are redacted to `provider_failed`.
+Malformed/schema-invalid output gets one corrective retry.
 Output-limit truncation returns `provider_incomplete` immediately so the learner can
 raise the token budget. HTTP errors and timeouts are not retried. There is no provider
 or free-text fallback.
@@ -26,7 +48,8 @@ or free-text fallback.
 On first use, provider/model/base URL defaults come from `.env`; Pydantic supplies
 language, category, temperatures (0.2), token limits (2000), and MCP defaults.
 Once web settings exist, their JSON supplies non-secret configuration. Provider keys
-come first from `provider_secrets`, otherwise from environment. A blank web key does
+for OpenRouter and compatible endpoints come first from `provider_secrets`,
+otherwise from environment. OpenCode Go reads its key from the server environment. A blank web key does
 not overwrite the saved key. Keys are excluded from serialization and only boolean
 configured status reaches the browser.
 

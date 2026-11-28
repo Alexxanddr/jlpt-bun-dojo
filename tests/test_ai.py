@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from trainer.ai import AIClient, AIError, endpoint_url
-from trainer.models import Evaluation, Generated, Settings
+from trainer.models import Evaluation, Generated, PracticeGoal, Settings
 
 
 def evaluation():
@@ -90,9 +90,90 @@ def test_split_providers(monkeypatch):
     assert seen == [("openrouter.ai", "remote-model")]
 
 
+@pytest.mark.parametrize(("generation", "evaluation_provider"), [
+    ("opencode", "openai"), ("openai", "opencode"), ("opencode", "opencode"), ("openrouter", "opencode"),
+])
+def test_opencode_provider_selection_and_focused_review(monkeypatch, generation, evaluation_provider):
+    monkeypatch.setenv("OPENCODE_API_KEY", "dummy-go")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy-compatible")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-router")
+    endpoints = {
+        "opencode": ("https://opencode.ai/inference/go/openai/v1/chat/completions", "dummy-go"),
+        "openai": ("http://gateway.test/v1/chat/completions", "dummy-compatible"),
+        "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "dummy-router"),
+    }
+    expected = iter([("Generated", generation), ("ExerciseReview", generation), ("Evaluation", evaluation_provider)])
+    sessions = set()
+
+    def handle(request):
+        schema, provider = next(expected)
+        url, key = endpoints[provider]
+        body = json.loads(request.content)
+        assert str(request.url) == url
+        assert request.headers["authorization"] == f"Bearer {key}"
+        assert body["response_format"]["json_schema"]["name"] == schema
+        assert body["response_format"]["json_schema"]["strict"] is True
+        assert body["model"] == ("generation-model" if schema != "Evaluation" else "evaluation-model")
+        assert all(token.encode() not in request.content for _, token in endpoints.values())
+        session = request.headers.get("x-opencode-session")
+        if provider == "opencode":
+            assert session and session.startswith("ses_")
+            sessions.add(session)
+            assert body["max_tokens"] == 16384
+        else:
+            assert session is None
+        content = {
+            "Generated": {"prompt": "Leggo un libro.", "references": ["本を読みます。"]},
+            "ExerciseReview": {"verdict": "ready"},
+            "Evaluation": evaluation().model_dump(),
+        }[schema]
+        return httpx.Response(200, json={"choices": [
+            {"finish_reason": "stop", "message": {"content": json.dumps(content)}}]})
+
+    config = Settings(generation_provider=generation, evaluation_provider=evaluation_provider,
+                      generation_model="generation-model", evaluation_model="evaluation-model",
+                      generation_max_tokens=16384, evaluation_max_tokens=16384,
+                      openai_base_url="http://gateway.test/v1")
+    client = AIClient(config, httpx.MockTransport(handle))
+    goal = PracticeGoal(particles={"minimum": 1, "maximum": 1})
+    generated = asyncio.run(client.generate("it", {}, [], goal=goal))
+    assert generated.references == ["本を読みます。"]
+    assert asyncio.run(client.evaluate("it", generated.prompt, generated.references[0], {}, {})).accepted
+    assert next(expected, None) is None and len(sessions) == 1
+
+
+@pytest.mark.parametrize(("status", "code"), [
+    (401, "provider_key_rejected"), (402, "provider_quota_exhausted"),
+    (404, "provider_model_unavailable"), (429, "provider_rate_limited"),
+    (502, "provider_failed"), (None, "provider_timeout"),
+])
+def test_opencode_provider_errors_do_not_retry(monkeypatch, status, code):
+    monkeypatch.setenv("OPENCODE_API_KEY", "dummy-go")
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        if status is None:
+            raise httpx.ReadTimeout("private diagnostic")
+        return httpx.Response(status, text="private diagnostic")
+
+    client = AIClient(Settings(evaluation_provider="opencode"), httpx.MockTransport(handle))
+    with pytest.raises(AIError, match=f"^{code}$"):
+        asyncio.run(client.evaluate("en", "I read a book.", "本を読みます。", {}, {}))
+    assert len(calls) == 1
+
+
+def test_opencode_missing_key_does_not_use_compatible_key(monkeypatch):
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    client = AIClient(Settings(evaluation_provider="opencode", openai_api_key="dummy-compatible"),
+                      httpx.MockTransport(lambda request: pytest.fail("Unexpected request")))
+    with pytest.raises(AIError, match="^provider_not_configured$"):
+        asyncio.run(client.evaluate("en", "I read a book.", "本を読みます。", {}, {}))
+
+
 def test_provider_error_redacted():
     transport = httpx.MockTransport(lambda r: httpx.Response(401, text="secret-body"))
-    with pytest.raises(AIError, match="^provider_failed$"):
+    with pytest.raises(AIError, match="^provider_key_rejected$"):
         asyncio.run(AIClient(Settings(), transport).generate("it", {}, []))
 
 

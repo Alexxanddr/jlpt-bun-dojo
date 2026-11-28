@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -200,6 +202,27 @@ def test_settings_no_keys(authenticated, monkeypatch):
     assert "openai_api_key" not in data and "openrouter_api_key" not in data
     data["api_key"] = "should-not-be-accepted"
     assert authenticated.put("/api/settings", json=data).status_code == 422
+
+
+def test_opencode_settings_upgrade_a_mixed_provider_configuration(authenticated, monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "go-key-never-returned")
+    monkeypatch.setenv("OPENAI_API_KEY", "compatible-key-never-returned")
+    old_settings = {"generation_provider": "openrouter", "evaluation_provider": "openai",
+                    "generation_max_tokens": 8192, "evaluation_max_tokens": 8192,
+                    "openai_base_url": "http://gateway.test/v1"}
+    with connect() as db:
+        db.execute("INSERT INTO settings VALUES (1,?)", (json.dumps(old_settings),))
+    response = authenticated.get("/api/settings")
+    assert response.json()["providers"]["opencode_key_configured"]
+    assert response.json()["providers"]["openai_key_configured"]
+    assert "never-returned" not in response.text and "opencode_api_key" not in response.text
+    config = response.json()["settings"]
+    assert {field: config[field] for field in old_settings} == old_settings
+    config.update(evaluation_provider="opencode", evaluation_max_tokens=128000)
+    assert authenticated.put("/api/settings", json=config).status_code == 200
+    assert authenticated.get("/api/settings").json()["settings"] == config
+    config["evaluation_max_tokens"] = 128001
+    assert authenticated.put("/api/settings", json=config).status_code == 422
 
 
 def test_llm_settings_and_secrets_are_saved_without_being_returned(authenticated):

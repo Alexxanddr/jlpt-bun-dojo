@@ -9,6 +9,7 @@ flowchart LR
   A --> S[Sudachi + local N5 sets]
   A --> L[OpenAI-compatible endpoint]
   A --> O[OpenRouter]
+  A --> G[OpenCode Go]
   A -->|fixed stdio tools| M[Bunpro / WaniKani MCP]
   I[Manual importer] --> DB
   D[Checksummed local snapshots] --> I

@@ -18,7 +18,7 @@ feedback.
 
 The application runs locally, stores study history in SQLite, has no telemetry, and
 does not require a cloud AI provider. It supports OpenAI-compatible local servers,
-OpenRouter, and optional Bunpro and WaniKani MCP integrations.
+OpenRouter, OpenCode Go, and optional Bunpro and WaniKani MCP integrations.
 
 > [!IMPORTANT]
 > JLPT does not publish authoritative vocabulary or grammar lists. The bundled seed
@@ -129,7 +129,8 @@ empty preserves the existing value.
 | `OPENAI_BASE_URL` | Compatible providers | OpenAI-compatible `/v1` endpoint. |
 | `OPENAI_API_KEY` | Provider-dependent | Key for the compatible endpoint. |
 | `OPENROUTER_API_KEY` | OpenRouter | OpenRouter API key. |
-| `GENERATION_PROVIDER` | No | Initial `openai` or `openrouter` provider. |
+| `OPENCODE_API_KEY` | OpenCode Go | Server-only Go API key. The browser shows whether it is configured. |
+| `GENERATION_PROVIDER` | No | Initial `openai`, `openrouter`, or `opencode` provider. |
 | `GENERATION_MODEL` | No | Initial generation model identifier. |
 | `EVALUATION_PROVIDER` | No | Initial evaluation provider. |
 | `EVALUATION_MODEL` | No | Initial evaluation model identifier. |
@@ -145,6 +146,8 @@ GENERATION_MODEL=your-local-model
 EVALUATION_PROVIDER=openai
 EVALUATION_MODEL=your-local-model
 ```
+
+Select **OpenCode Go** separately under Generation and Evaluation and enter `gpt-6-luna` in each selected model field. Set `OPENCODE_API_KEY` in the server environment or deployment Secret and restart the app. An existing installation keeps the providers saved in Settings. See [provider and token limits](docs/MODELS.md).
 
 Both models must support strict `response_format: json_schema`. OpenRouter's free
 router may select different backends and remains subject to its daily quota.

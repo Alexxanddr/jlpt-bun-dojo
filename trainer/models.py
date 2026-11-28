@@ -97,14 +97,14 @@ class Settings(StrictModel):
     language: Language = "it"
     ui_language: Language = "it"
     category: str = Field(default="", max_length=60)
-    generation_provider: Literal["openai", "openrouter"] = "openai"
-    evaluation_provider: Literal["openai", "openrouter"] = "openai"
+    generation_provider: Literal["openai", "openrouter", "opencode"] = "openai"
+    evaluation_provider: Literal["openai", "openrouter", "opencode"] = "openai"
     generation_model: str = Field(default="local-model", min_length=1, max_length=200)
     evaluation_model: str = Field(default="local-model", min_length=1, max_length=200)
     generation_temperature: float = Field(default=0.2, ge=0, le=2)
     evaluation_temperature: float = Field(default=0.2, ge=0, le=2)
-    generation_max_tokens: int = Field(default=2000, ge=128, le=8192)
-    evaluation_max_tokens: int = Field(default=2000, ge=128, le=8192)
+    generation_max_tokens: int = Field(default=2000, ge=128, le=128000)
+    evaluation_max_tokens: int = Field(default=2000, ge=128, le=128000)
     openai_base_url: str = Field(default="http://localhost:1234/v1", min_length=1, max_length=500)
     openai_api_key: str = Field(default="", max_length=1000, exclude=True, repr=False)
     openrouter_api_key: str = Field(default="", max_length=1000, exclude=True, repr=False)
