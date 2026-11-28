@@ -41,7 +41,8 @@ async def benchmark():
                 started = time.monotonic()
                 try:
                     result = await answer(AnswerRequest(exercise_id=case, answer=sample["answer"]))
-                    row.update(accepted=result["accepted"], ai=result["ai"], findings=result["checks"]["findings"])
+                    row.update(accepted=result["accepted"], uses_target=result.get("uses_target"),
+                               ai=result["ai"], findings=result["checks"]["findings"])
                 except AIError as exc:
                     row["error"] = str(exc)
                 row["seconds"] = round(time.monotonic() - started, 3)

@@ -10,7 +10,7 @@ from trainer.models import Evaluation, Generated, Settings
 
 def evaluation():
     return Evaluation(scores={"grammar": 95, "vocabulary": 95, "register": 90, "intent": 95},
-                      accepted=True, explanation="La frase esprime il significato.", suggestions=[],
+                      accepted=True, uses_target=True, explanation="La frase esprime il significato.", suggestions=[],
                       corrections=[], valid_variants=["学生です。"])
 
 
@@ -41,6 +41,19 @@ def test_no_free_text_fallback(content):
         {"finish_reason": "stop", "message": {"content": content}}]}))
     with pytest.raises(AIError):
         asyncio.run(AIClient(Settings(), transport).generate("it", {}, []))
+
+
+@pytest.mark.parametrize("target", [None, "false"])
+def test_missing_or_coerced_structure_verdict_is_rejected(target):
+    data = evaluation().model_dump()
+    if target is None:
+        del data["uses_target"]
+    else:
+        data["uses_target"] = target
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"choices": [
+        {"finish_reason": "stop", "message": {"content": json.dumps(data)}}]}))
+    with pytest.raises(AIError, match="^invalid_provider_response$"):
+        asyncio.run(AIClient(Settings(), transport).evaluate("en", "I go to school.", "学校へ行きます。", {}, {}))
 
 
 def test_invalid_structured_response_is_retried_once():

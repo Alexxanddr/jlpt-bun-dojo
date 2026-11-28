@@ -11,7 +11,8 @@ def test_benchmark_separates_model_errors_local_override_and_missing_verdict(cli
         if language == "it" and answer == "先生ではありません。":
             raise AIError("provider_failed")
         result = evaluation()
-        result.accepted = answer != "学校へ行きます。"
+        result.accepted = answer != "7時に起きます。"
+        result.uses_target = answer != "学校へ行きます。"
         return result
 
     monkeypatch.setattr(AIClient, "evaluate", evaluate)
@@ -25,4 +26,7 @@ def test_benchmark_separates_model_errors_local_override_and_missing_verdict(cli
     assert school["学校に行きます。"]["expected"] is True
     assert school["学校へ行きます。"]["expected"] is True
     assert school["学校へ行きます。"]["expected_uses_target"] is False
+    assert school["学校へ行きます。"]["accepted"] is True
+    assert school["学校へ行きます。"]["uses_target"] is False
+    assert school["学校に行きます。"]["uses_target"] is True
     assert school["学校から行きます。"]["expected"] is False

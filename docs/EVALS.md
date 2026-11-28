@@ -55,7 +55,8 @@ for “Vado a scuola” / “I go to school”. 学校から行きます makes t
 Other contrasts cover polarity, past tense, time, location, count, demonstratives
 with an explicit viewpoint, and a repeated particle. For the polite request and
 the destination, `uses_target` distinguishes practicing the named construction from
-conveying the intended meaning. Both kinds of valid translation count as valid.
+conveying the intended meaning. Both kinds of valid translation count as valid. Each result records the product’s
+`uses_target` verdict alongside the expected label when available.
 
 Every contrast currently has `label_status: proposed`. Before marking a contrast
 `reviewed`, have a person competent in Japanese verify both prompt languages,

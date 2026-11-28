@@ -4,6 +4,9 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Show independent translation and target-structure verdicts in feedback and history. A natural
+  alternative can be correct even when it uses different particles or omits the target.
+
 - Rotate twelve demonstratives with bilingual pointing cues, reuse compatible reviewed
   exercises by difficulty, and check generated prompts and translations before display.
 

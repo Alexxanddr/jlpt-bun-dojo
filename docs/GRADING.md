@@ -34,7 +34,7 @@ After local checks, the evaluation model receives source language, source prompt
 answer, grammar metadata, and the complete local-check object. It returns strict JSON:
 
 - grammar, vocabulary, register, and intent integer scores from 0 to 100;
-- probabilistic `accepted`;
+- independent boolean judgments for a correct, natural translation (`accepted`) and use of the named grammar pattern (`uses_target`);
 - source-language explanation and up to eight suggestions;
 - up to three corrections and three valid variants.
 
@@ -44,7 +44,9 @@ the supplied findings as uncertain suggestions. Exact prompts and schemas are in
 [PROMPTS.md](PROMPTS.md).
 
 Final acceptance is `AI accepted AND no deterministic severity=error finding`.
-Scope findings do not override the model. The response UI labels local findings as
+A valid off-target translation stays accepted even when it changes the number of particles.
+The final `uses_target` comes from the local goal check during focused practice and from
+the model for other exercises. It has no effect on scheduling. Scope findings do not override the model. The response UI labels local findings as
 verifiable checks and model output as probabilistic judgment.
 
 ## Scheduling quality

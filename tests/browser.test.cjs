@@ -8,7 +8,7 @@ const {join} = require('node:path');
 const settings = {language:'en',ui_language:'en',category:'',generation_provider:'openai',evaluation_provider:'openai',generation_model:'test',evaluation_model:'test',generation_temperature:0.2,evaluation_temperature:0.2,generation_max_tokens:2000,evaluation_max_tokens:2000,openai_base_url:'http://localhost:1234/v1',mcp_enabled:false};
 const grammar = {id:'g',category:'basics',title_en:'Polite sentences',title_it:'Frasi cortesi',description_en:'End a polite sentence with です.',description_it:'Termina una frase cortese con です.'};
 const exercise = {id:'first',prompt:'I am a student.',language:'en',difficulty:'standard',grammar,weaknesses:[],attribution:'Original / MIT'};
-const result = {accepted:true,quality:4,ai:{scores:{grammar:95,vocabulary:90,register:90,intent:100},explanation:'The meaning is correct.',suggestions:[],corrections:[],valid_variants:['学生です。']},checks:{findings:[]},next_review:1800000000};
+const result = {uses_target:false,accepted:true,quality:4,ai:{scores:{grammar:95,vocabulary:90,register:90,intent:100},explanation:'The meaning is correct.',suggestions:[],corrections:[],valid_variants:['学生です。']},checks:{findings:[]},next_review:1800000000};
 
 async function setup(t) {
   const server = createServer(async(req,res)=>{
@@ -53,6 +53,7 @@ test('evaluation locks the exercise and hint until it completes',async t=>{
   } finally {release();}
   await page.locator('#feedback').waitFor({state:'visible'});
   assert.equal(await page.locator('#grade').isDisabled(),true);
+  assert.equal(await page.locator('#goal-result').textContent(),'Target structure missed');
   assert.equal(await page.locator('#answer').isEditable(),false);
 });
 
@@ -125,7 +126,7 @@ test('history, journal, progress and translated feedback render without errors',
   await page.screenshot({path:'test-results/progress.jpg',quality:85,fullPage:true});
   await page.locator('[data-view=practice]').click();
   await page.locator('#ui-language').selectOption('it');
-  await page.waitForFunction(()=>document.getElementById('verdict').textContent.includes('Significato'));
+  await page.waitForFunction(()=>document.getElementById('verdict').textContent.includes('Traduzione corretta e naturale'));
   for (const view of ['history','journal','stats','practice']) {
     await page.locator(`[data-view=${view}]`).click();
     await page.locator(`#${view}`).waitFor({state:'visible'});
@@ -252,7 +253,7 @@ test('a focused session previews an editable goal, resumes after reload and pres
     return route.fulfill({json:{...exercise,id:String(requests.length),goal:request.goal}});
   });
   await page.route('**/api/answers', route => route.fulfill({json:{
-    ...result, checks:{findings:[], goal:{met:true,particles:['は','で','と','を'],demonstratives:[]}},
+    ...result, checks:{findings:[], goal:{target:{particles:true},met:true,particles:['は','で','と','を'],demonstratives:[]}},
   }}));
 
   await page.locator('#goal-request').fill('Frasi con 4 o 5 particelle insieme');

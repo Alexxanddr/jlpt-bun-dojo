@@ -21,7 +21,7 @@ It is practice software, not an official certification or a complete N5 syllabus
    demonstrative. Learners can combine the two focuses.
 2. **Answer:** enter 1–500 Japanese characters. Optionally reveal one to three reference
    translations. Submit once; repeating the same exercise returns the stored result.
-3. **Feedback:** see acceptance, four 0–100 AI dimensions, deterministic findings,
+3. **Feedback:** see separate verdicts for translation correctness/naturalness and practice of the target structure, four 0–100 AI dimensions, deterministic findings,
    explanation, suggestions, corrections, valid variants, and next review time.
 4. **Due review:** receive the earliest sentence whose review is due. A scored attempt
    updates its schedule.

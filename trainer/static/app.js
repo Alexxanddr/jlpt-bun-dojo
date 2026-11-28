@@ -243,17 +243,23 @@ function renderWeaknesses(target, values) {
   }
   target.append(details);
 }
+function structureVerdict(result) {
+  const progress = result.checks.goal;
+  if (progress) {
+    const forms = [...(progress.target?.particles ? progress.particles : []),
+      ...(progress.target?.demonstratives ? progress.demonstratives : [])].join('、');
+    return t(progress.met ? 'goalMet' : 'goalMissed') + (forms ? ` (${forms})` : '');
+  }
+  if (typeof result.uses_target !== 'boolean') return '';
+  return t(result.uses_target ? 'targetUsed' : 'targetMissed');
+}
 function renderResult(result) {
   lastResult = result;
   $('feedback').hidden = false;
   $('feedback').dataset.accepted = String(result.accepted);
-  const progress = result.checks.goal;
-  $('goal-result').hidden = !progress;
-  if (progress) {
-    const forms = [...(current.goal.particles ? progress.particles : []),
-      ...(current.goal.demonstratives ? progress.demonstratives : [])].join('、');
-    $('goal-result').textContent = t(progress.met ? 'goalMet' : 'goalMissed') + (forms ? ` (${forms})` : '');
-  }
+  const structure = structureVerdict(result);
+  $('goal-result').hidden = !structure;
+  $('goal-result').textContent = structure;
   $('verdict').textContent = t(result.accepted ? 'accepted' : 'tryAgain');
   $('scores').replaceChildren();
   for (const [axis, score] of Object.entries(result.ai.scores)) {
@@ -280,6 +286,8 @@ async function history() {
     item.append(text('h2',row.prompt),text('p',row.answer,'japanese'),text('p',date(row.created_at)));
     const result = JSON.parse(row.result), details = text('details','');
     details.append(text('summary',t(result.accepted ? 'accepted' : 'tryAgain')),text('p',result.ai.explanation));
+    const structure = structureVerdict(result);
+    if (structure) details.append(text('p',structure));
     result.ai.suggestions.forEach(s => details.append(text('p',s)));
     item.append(details); $('history-list').append(item);
   }

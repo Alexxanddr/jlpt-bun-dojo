@@ -380,6 +380,7 @@ async def answer(value: AnswerRequest):
         if used_hint:
             quality = min(quality, 2)
         result = {"checks": checks, "ai": evaluation.model_dump(), "accepted": accepted,
+                  "uses_target": checks["goal"]["met"] if e["goal"] else evaluation.uses_target,
                   "grammar": grammar, "weaknesses": json.loads(e["context"]), "quality": quality}
         now = time.time()
         with connect() as db:

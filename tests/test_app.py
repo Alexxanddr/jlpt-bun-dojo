@@ -301,7 +301,13 @@ def test_partial_mcp_sync_keeps_successful_source_usable(authenticated, monkeypa
     assert authenticated.post("/api/exercises", json={"mode": "targeted"}).status_code == 200
 
 
-def test_focused_generation_enforces_goal_and_only_keeps_compatible_weaknesses(authenticated, monkeypatch):
+@pytest.mark.parametrize("answer,particles,single_sentence", [
+    ("この本を家で友達と読みます。", ["を", "で", "と"], True),
+    ("私は家で本を読みます。私は学生です。", ["は", "で", "を", "は"], False),
+])
+def test_focused_generation_enforces_goal_and_only_keeps_compatible_weaknesses(
+    authenticated, monkeypatch, answer, particles, single_sentence
+):
     monkeypatch.setattr(module, "weakness_cache", {"items": [
         {"source": "bunpro", "evidence": {"subject_type": "grammar", "title": "と", "slug": "to", "level": "N5"}},
         {"source": "bunpro", "evidence": {"subject_type": "grammar", "title": "です", "level": "N5"}},
@@ -337,12 +343,16 @@ def test_focused_generation_enforces_goal_and_only_keeps_compatible_weaknesses(a
     assert "references" not in exercise
 
     response = authenticated.post("/api/answers", json={
-        "exercise_id": exercise["id"], "answer": "私は家で本を読みます。私は学生です。",
+        "exercise_id": exercise["id"], "answer": answer,
     })
     assert response.status_code == 200, response.text
-    checks = response.json()["checks"]
-    assert checks["goal"]["particles"] == ["は", "で", "を", "は"]
-    assert not checks["goal"]["single_sentence"] and not checks["goal"]["met"]
+    result = response.json()
+    assert not result["uses_target"]
+    if single_sentence:
+        assert result["accepted"] and result["quality"] >= 3
+    checks = result["checks"]
+    assert checks["goal"]["particles"] == particles
+    assert checks["goal"]["single_sentence"] is single_sentence and not checks["goal"]["met"]
     assert authenticated.post("/api/exercises", json={"mode": "review", "goal": goal}).status_code == 422
 
 

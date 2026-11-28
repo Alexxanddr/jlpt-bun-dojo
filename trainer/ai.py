@@ -199,13 +199,13 @@ class AIClient:
             "Evaluate a Japanese N5 translation for grammar, vocabulary, register and intent (0..100). "
             "All explanations and suggestions MUST use the given source language (it=Italian, en=English). "
             "Parenthesized pointing context sets the scene and does not need translating. "
-            "Accept omitted pronouns, natural word order, kana, synonyms and valid alternative translations. "
-            "Lemma similarity is evidence, never an exact-match pass/fail. Only the supplied deterministic "
-            "findings are certain. Do not invent certain errors: any additional concerns about particles, "
-            "conjugation, word order, register or intent are explicitly uncertain AI suggestions. "
-            "Out-of-list words are a scope note, not proof of incorrect Japanese. Never claim official JLPT lists. "
-            "Explain why valid alternatives are acceptable. Scores and accepted are probabilistic judgments."
-            + (" Explain the local goal result separately from the Japanese translation's correctness."
-               if "goal" in checks else ""),
+            "Set accepted when the translation preserves the source meaning and is grammatical and natural. "
+            "Accept omitted subjects, kana, synonyms, plausible word orders and alternative particles "
+            "when the meaning is preserved. Independently set uses_target for use of the named grammar pattern. "
+            "Missing the pattern or a practice goal, even a different particle count, never lowers translation "
+            "scores or makes an otherwise valid translation incorrect. Distinguish meaning changes, grammar "
+            "issues and optional stylistic refinements. Explain valid alternatives without correcting them. "
+            "Lemma similarity is evidence only. Only supplied deterministic findings are certain. Local "
+            "vocabulary and kanji coverage is separate from correctness. Never claim official JLPT lists.",
             {"language": language, "prompt": prompt, "answer": answer, "grammar": grammar, "checks": checks})
         return Evaluation.model_validate(result)

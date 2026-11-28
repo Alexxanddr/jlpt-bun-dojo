@@ -31,7 +31,8 @@ class Scores(StrictModel):
 
 class Evaluation(StrictModel):
     scores: Scores
-    accepted: bool
+    accepted: bool = Field(strict=True)
+    uses_target: bool = Field(strict=True)
     explanation: Text
     suggestions: Annotated[list[Text], Field(max_length=8)]
     corrections: Annotated[list[Text], Field(max_length=3)]
