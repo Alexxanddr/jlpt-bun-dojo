@@ -152,10 +152,10 @@ test('desktop and phone layouts stay within viewport and capture reviewable scre
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>!document.getElementById('session-options').open);
   assert.ok((await page.locator('#prompt').boundingBox()).y < 500);
-  await page.locator('#session-options summary').click();
+  await page.locator('#session-options > summary').click();
   await page.locator('#mode').selectOption('targeted');
   assert.equal(await page.locator('#generate').isDisabled(),true);
-  await page.locator('#session-options summary').click();
+  await page.locator('#session-options > summary').click();
   await page.locator('#ui-language').selectOption('it');
   await page.waitForFunction(()=>document.documentElement.lang === 'it');
   for (const button of await page.locator('#nav button').all()) {
@@ -239,4 +239,62 @@ test('English preference survives bootstrap and theme persists across reloads',a
   await page.locator('#theme').selectOption('system');
   await page.emulateMedia({colorScheme:'light'});
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+});
+
+test('a focused session previews an editable goal, resumes after reload and preserves summaries', async t => {
+  const page = await setup(t);
+  const requests = [];
+  let failGeneration = false;
+  await page.route('**/api/exercises', route => {
+    if (failGeneration) return route.fulfill({status:502,json:{detail:'provider_failed'}});
+    const request = route.request().postDataJSON();
+    requests.push(request);
+    return route.fulfill({json:{...exercise,id:String(requests.length),goal:request.goal}});
+  });
+  await page.route('**/api/answers', route => route.fulfill({json:{
+    ...result, checks:{findings:[], goal:{met:true,particles:['は','で','と','を'],demonstratives:[]}},
+  }}));
+
+  await page.locator('#goal-request').fill('Frasi con 4 o 5 particelle insieme');
+  assert.match(await page.locator('#goal-interpretation').textContent(), /4–5.*repetitions allowed/);
+  assert.equal(requests.length, 0);
+  await page.locator('#goal-preview summary').click();
+  await page.locator('#goal-distinct').check();
+  assert.match(await page.locator('#goal-interpretation').textContent(), /all different/);
+  await page.locator('#next-exercise').click();
+  await page.locator('#active-goal').waitFor();
+  assert.deepEqual(requests[0].goal, {particles:{minimum:4,maximum:5,distinct:true},demonstratives:false});
+  await page.locator('#answer').fill('私は家で友達と本を読みます。');
+  await page.locator('#grade').click();
+  await page.locator('#goal-result').waitFor();
+  await page.reload();
+  await page.locator('#active-goal').waitFor();
+  assert.match(await page.locator('#active-goal-text').textContent(), /all different/);
+  assert.match(await page.locator('#goal-result').textContent(), /met/);
+  await page.locator('#next-exercise').click();
+  await page.waitForFunction(() => document.getElementById('feedback').hidden);
+  assert.deepEqual(requests[1].goal, requests[0].goal);
+
+  await page.locator('#ui-language').selectOption('it');
+  await page.waitForFunction(() => document.documentElement.lang === 'it');
+  await page.locator('#goal-request').fill('Sistema こ・そ・あ・ど');
+  failGeneration = true;
+  await page.locator('#next-exercise').click();
+  await page.waitForFunction(() => document.getElementById('notice').dataset.kind === 'error');
+  assert.match(await page.locator('#active-goal-text').textContent(), /4–5/);
+  assert.equal(await page.locator('#goal-summaries').isVisible(), false);
+  failGeneration = false;
+  await page.locator('#next-exercise').click();
+  await page.locator('#goal-summary-list li').first().waitFor();
+  assert.match(await page.locator('#goal-summary-list li').first().textContent(), /4–5.*iniziate 2, corrette 1/);
+  assert.match(await page.locator('#active-goal-text').textContent(), /dimostrativi/i);
+
+  await page.locator('#end-goal').click();
+  await page.locator('#exercise-empty').waitFor();
+  await page.reload();
+  await page.locator('#goal-summaries').waitFor();
+  assert.equal(await page.locator('#goal-summary-list li').count(), 2);
+  await page.locator('#next-exercise').click();
+  await page.locator('#exercise').waitFor();
+  assert.equal(requests[3].goal, undefined);
 });

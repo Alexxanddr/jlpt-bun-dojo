@@ -156,12 +156,14 @@ def n5_weaknesses(items: list[dict], vocabulary: set[str], kanji: set[str]) -> l
     return selected[:10]
 
 
-def study_weaknesses(items: list[dict]) -> list[dict]:
+def study_weaknesses(items: list[dict], *, prefer_bunpro_title: bool = False) -> list[dict]:
     """Expose compact study facts to the model and UI, not adapter payloads."""
     result = []
     for item in items:
         evidence = item["evidence"]
         target = evidence.get("characters") or evidence.get("slug") or evidence.get("grammar_point") or evidence.get("title")
+        if prefer_bunpro_title and item["source"] == "bunpro":
+            target = evidence.get("title") or evidence.get("grammar_point") or target
         if not isinstance(target, str) or not target:
             continue
         result.append({

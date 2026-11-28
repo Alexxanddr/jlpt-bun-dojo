@@ -90,6 +90,40 @@
 <form id="exercise-form" class="toolbar">
 <details id="session-options" open>
 <summary data-i18n="sessionOptions"></summary>
+<div class="goal-fields">
+<label for="goal-request" data-i18n="goalQuestion"></label>
+<input id="goal-request" type="text" maxlength="300" autocomplete="off" aria-describedby="goal-help goal-error">
+<p id="goal-help" class="help" data-i18n="goalHelp"></p>
+<p id="goal-error" class="help" role="status"></p>
+<div id="goal-preview" hidden>
+<p id="goal-interpretation" role="status"></p>
+<details>
+<summary data-i18n="goalEdit"></summary>
+<div class="option-fields">
+<label class="checkbox">
+<input id="goal-particles" type="checkbox">
+<span data-i18n="goalParticles"></span>
+</label>
+<label class="checkbox">
+<input id="goal-demonstratives" type="checkbox">
+<span data-i18n="goalDemonstratives"></span>
+</label>
+<label>
+<span data-i18n="goalMinimum"></span>
+<input id="goal-minimum" type="number" min="1" max="20" value="4">
+</label>
+<label>
+<span data-i18n="goalMaximum"></span>
+<input id="goal-maximum" type="number" min="1" max="20" value="5">
+</label>
+<label class="checkbox">
+<input id="goal-distinct" type="checkbox">
+<span data-i18n="goalDistinct"></span>
+</label>
+</div>
+</details>
+</div>
+</div>
 <div class="option-fields">
 <label>
 <span data-i18n="sourceLanguage">
@@ -140,7 +174,7 @@
 <p id="mode-help" class="help"></p>
 <p class="help" data-i18n="optionsNext"></p>
 </details>
-<button data-i18n="next"></button>
+<button id="next-exercise" data-i18n="next"></button>
 </form>
 
 </aside>
@@ -170,6 +204,10 @@
 <span id="attribution">
 </span>
 </div>
+<div id="active-goal" hidden>
+<p id="active-goal-text"></p>
+<button id="end-goal" type="button" data-i18n="goalEnd"></button>
+</div>
 <h2 id="prompt">
 </h2>
 <p id="grammar-description">
@@ -195,6 +233,7 @@
 <section id="feedback" hidden aria-live="polite">
 <h2 id="verdict">
 </h2>
+<p id="goal-result" hidden></p>
 <div id="scores" class="scores">
 </div>
 <h3 data-i18n="certainChecks">
@@ -224,6 +263,10 @@
 <p id="next-review">
 </p>
 </section>
+<details id="goal-summaries" hidden>
+<summary data-i18n="goalSummaries"></summary>
+<ul id="goal-summary-list"></ul>
+</details>
 </div>
 </div>
 </section>

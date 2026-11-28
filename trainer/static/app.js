@@ -1,4 +1,5 @@
 import {exerciseOptions} from './exercise-options.js';
+import {interpretGoal} from './practice-goal.js';
 
 const $ = (id) => document.getElementById(id);
 let preferredUi = localStorage.getItem('ui_language');
@@ -7,8 +8,12 @@ let ui = preferredUi || 'it';
 if (!['it', 'en'].includes(ui)) ui = 'it';
 let messages = {}, grammar = [], config, current, hinted = false, view = 'practice';
 let newGeneration = false, pending = false, lastResult = null;
+let goalDraft = {goal: null}, goalRun = null, goalSummaries = [], restoredGoals = false;
+const goalStorage = 'practice_goals';
+const sameGoal = (goal) => JSON.stringify(goal) === JSON.stringify(goalRun?.goal ?? null);
 const t = (key) => messages[key] || key;
 const text = (tag, value, cls) => { const e = document.createElement(tag); e.textContent = value; if (cls) e.className = cls; return e; };
+const format = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name]);
 const date = (v) => new Date(v * 1000).toLocaleString(ui);
 function notice(key, kind = 'info') {
   $('notice').textContent = t(key);
@@ -52,11 +57,95 @@ async function busy(button, fn) {
     syncExerciseOptions();
   }
 }
+function goalDescription(goal) {
+  const parts = [];
+  if (goal.particles) {
+    const {minimum, maximum, distinct} = goal.particles;
+    const count = minimum === maximum ? String(minimum) : `${minimum}–${maximum}`;
+    parts.push(format('goalParticleCount', {count, repeat: t(distinct ? 'goalNoRepeats' : 'goalRepeats')}));
+  }
+  if (goal.demonstratives) parts.push(t('goalDemonstratives'));
+  return parts.join(' · ');
+}
+function renderGoalSummaries() {
+  $('goal-summaries').hidden = !goalSummaries.length;
+  $('goal-summary-list').replaceChildren(...goalSummaries.map(run => text('li',
+    format('goalSummary', {...run, goal: goalDescription(run.goal)}))));
+}
+function saveGoalRun() {
+  const active = goalRun && {goalRun, current, lastResult, hinted,
+    answer: $('answer').value, hint: $('hint-text').textContent};
+  try { sessionStorage.setItem(goalStorage, JSON.stringify({active, goalSummaries})); }
+  catch { /* Practice stays available when browser storage is disabled or full. */ }
+}
+function loadGoalDraft(goal) {
+  $('goal-particles').checked = !!goal?.particles;
+  $('goal-demonstratives').checked = !!goal?.demonstratives;
+  $('goal-minimum').value = goal?.particles?.minimum ?? 4;
+  $('goal-maximum').value = goal?.particles?.maximum ?? 5;
+  $('goal-distinct').checked = !!goal?.particles?.distinct;
+}
+function restoreGoalRun() {
+  if (restoredGoals) return;
+  restoredGoals = true;
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(goalStorage)); } catch { return; }
+  if (!saved) return;
+  goalSummaries = saved.goalSummaries;
+  renderGoalSummaries();
+  const active = saved.active;
+  if (!active) return;
+  ({goalRun, current, lastResult, hinted} = active);
+  $('goal-request').value = goalRun.request;
+  $('source-language').value = current.language;
+  $('difficulty').value = current.difficulty;
+  goalDraft = {goal: current.goal};
+  loadGoalDraft(current.goal);
+  $('answer').value = active.answer;
+  $('char-count').textContent = `${active.answer.length} / 500`;
+  $('hint-text').textContent = active.hint;
+  displayExercise();
+  if (lastResult) renderResult(lastResult);
+}
+function archiveGoalRun() {
+  const {goal, started, answered, met} = goalRun;
+  goalSummaries.unshift({goal, started, answered, met});
+  goalRun = null;
+  renderGoalSummaries();
+  $('goal-summaries').open = true;
+}
+function resetAnswer() {
+  lastResult = null;
+  hinted = false;
+  $('answer').value = '';
+  $('hint-text').textContent = '';
+  $('char-count').textContent = '0 / 500';
+  $('feedback').hidden = true;
+}
+function updateGoalPreview() {
+  const editing = !!$('goal-request').value.trim();
+  const {goal, error} = goalDraft;
+  const supportedMode = ['new', 'targeted'].includes($('mode').value);
+  $('goal-request').disabled = !supportedMode;
+  $('goal-preview').hidden = !supportedMode || !editing || !!error && !goal;
+  $('goal-error').textContent = supportedMode && error ? t(error) : '';
+  $('goal-interpretation').textContent = goal && !error ? format('goalInterpretation', {goal: goalDescription(goal)}) : '';
+  const editCount = supportedMode && editing && !!$('goal-particles').checked;
+  for (const id of ['goal-minimum', 'goal-maximum', 'goal-distinct']) $(id).disabled = !editCount;
+  return supportedMode && editing;
+}
 function syncExerciseOptions() {
   if (pending) return;
-  const state = exerciseOptions($('mode').value, newGeneration);
+  const focused = updateGoalPreview();
+  const state = exerciseOptions($('mode').value, focused || newGeneration);
+  $('category').disabled = focused;
+  $('next-exercise').disabled = focused && !!goalDraft.error;
+  let nextLabel = 'next';
+  if (focused && !goalRun) nextLabel = 'goalStart';
+  if (goalRun && !sameGoal(focused ? goalDraft.goal : null)) nextLabel = 'goalChange';
+  $('next-exercise').textContent = t(nextLabel);
   $('generate').checked = state.generate;
-  $('generate').disabled = state.generateDisabled;
+  $('generate').disabled = focused || state.generateDisabled;
   $('difficulty').disabled = state.difficultyDisabled;
   $('grade').disabled = !current || !!lastResult;
   $('answer').readOnly = !!lastResult;
@@ -70,6 +159,8 @@ async function translate(lang) {
   categories();
   if (current) displayExercise();
   if (lastResult) renderResult(lastResult);
+  renderGoalSummaries();
+  syncExerciseOptions();
 }
 function categories() {
   for (const id of ['category','settings-category']) {
@@ -101,6 +192,7 @@ async function bootstrap(next = 'practice') {
   }
   document.querySelectorAll('[data-view]').forEach(e => { e.hidden = data.demo_mode && e.dataset.view !== 'practice'; });
   $('logout').hidden = !data.authentication_enabled;
+  restoreGoalRun();
   $('login').hidden = true; $('nav').hidden = false; await showView(next);
   syncExerciseOptions();
 }
@@ -114,6 +206,8 @@ async function showView(next) {
 }
 function displayExercise() {
   $('exercise').hidden = false; $('exercise-empty').hidden = true;
+  $('active-goal').hidden = !current.goal;
+  $('active-goal-text').textContent = current.goal ? format('goalActive', {goal: goalDescription(current.goal)}) : '';
   $('prompt').textContent = current.prompt; $('prompt').lang = current.language;
   $('grammar-label').textContent = current.grammar[`title_${ui}`];
   $('difficulty-label').textContent = current.attribution.startsWith('AI-generated') ? t(current.difficulty) : t('reviewedSentence');
@@ -153,6 +247,13 @@ function renderResult(result) {
   lastResult = result;
   $('feedback').hidden = false;
   $('feedback').dataset.accepted = String(result.accepted);
+  const progress = result.checks.goal;
+  $('goal-result').hidden = !progress;
+  if (progress) {
+    const forms = [...(current.goal.particles ? progress.particles : []),
+      ...(current.goal.demonstratives ? progress.demonstratives : [])].join('、');
+    $('goal-result').textContent = t(progress.met ? 'goalMet' : 'goalMissed') + (forms ? ` (${forms})` : '');
+  }
   $('verdict').textContent = t(result.accepted ? 'accepted' : 'tryAgain');
   $('scores').replaceChildren();
   for (const [axis, score] of Object.entries(result.ai.scores)) {
@@ -237,23 +338,72 @@ $('login-form').onsubmit = e => {e.preventDefault(); busy(e.submitter,async()=>{
   await api('login',{password:$('password').value}); $('password').value=''; await bootstrap();
 });};
 document.querySelectorAll('[data-view]').forEach(e=> e.onclick=()=>busy(e,()=>showView(e.dataset.view)));
-$('exercise-form').onsubmit = e => {e.preventDefault();
-  const request={language:$('source-language').value,category:$('category').value,mode:$('mode').value,generate:$('generate').checked,difficulty:$('difficulty').value};
-  busy(e.submitter,async()=>{
-    const exercise = await api('exercises',request);
-    current=exercise; lastResult=null; hinted=false;
-    $('answer').value=''; $('hint-text').textContent=''; $('char-count').textContent='0 / 500';
-    $('feedback').hidden=true; displayExercise();
-  }).then(ok=>{if(ok) $('answer').focus();});
+$('goal-request').oninput = () => {
+  goalDraft = interpretGoal($('goal-request').value);
+  loadGoalDraft(goalDraft.goal);
+  syncExerciseOptions();
 };
-$('answer').oninput=()=>{$('char-count').textContent=`${$('answer').value.length} / 500`;};
+$('goal-preview').oninput = () => {
+  const minimum = $('goal-minimum').valueAsNumber, maximum = $('goal-maximum').valueAsNumber;
+  const particles = $('goal-particles').checked ? {minimum, maximum, distinct: $('goal-distinct').checked} : null;
+  const demonstratives = $('goal-demonstratives').checked;
+  const validCount = [minimum, maximum].every(n => Number.isInteger(n) && n >= 1 && n <= 20) && minimum <= maximum;
+  const error = particles && !validCount ? 'goalClarifyCount' : !particles && !demonstratives ? 'goalChoose' : '';
+  goalDraft = {goal: {particles, demonstratives}, error};
+  syncExerciseOptions();
+};
+$('exercise-form').onsubmit = e => {e.preventDefault();
+  const mode = $('mode').value;
+  const focused = updateGoalPreview();
+  if (focused && goalDraft.error) return;
+  const goal = focused ? goalDraft.goal : null;
+  const request = {language:$('source-language').value,category:goal ? '' : $('category').value,mode,
+    generate:$('generate').checked,difficulty:$('difficulty').value,...(goal ? {goal} : {})};
+  busy(e.submitter, async () => {
+    const exercise = await api('exercises', request);
+    if (goalRun && !sameGoal(goal)) archiveGoalRun();
+    if (goal) {
+      goalRun ??= {goal: exercise.goal, started: 0, answered: 0, met: 0};
+      goalRun.started++;
+      goalRun.request = $('goal-request').value;
+    }
+    current = exercise;
+    resetAnswer();
+    displayExercise();
+    saveGoalRun();
+  }).then(ok => { if (ok) $('answer').focus(); });
+};
+$('end-goal').onclick = () => {
+  archiveGoalRun();
+  current = null;
+  resetAnswer();
+  $('exercise').hidden = true;
+  $('exercise-empty').hidden = false;
+  $('goal-request').value = '';
+  $('goal-request').oninput();
+  saveGoalRun();
+  $('goal-summaries').querySelector('summary').focus();
+};
+$('answer').oninput = () => {
+  $('char-count').textContent = `${$('answer').value.length} / 500`;
+  if (goalRun) saveGoalRun();
+};
 $('answer-form').onsubmit=e=>{e.preventDefault();
   if (!current || lastResult || !$('answer').value.trim()) return;
   const request={exercise_id:current.id,answer:$('answer').value,hinted};
-  busy(e.submitter,async()=>{renderResult(await api('answers',request));});
+  busy(e.submitter,async()=>{
+    const result = await api('answers',request);
+    renderResult(result);
+    if (goalRun) {
+      goalRun.answered++;
+      goalRun.met += Number(result.checks.goal?.met ?? false);
+      saveGoalRun();
+    }
+  });
 };
 $('hint').onclick=()=>busy($('hint'),async()=>{
   const r=await api(`exercises/${current.id}/hint`); hinted=true; $('hint-text').textContent=r.references.join(' / ');
+  if (goalRun) saveGoalRun();
 });
 function settingsData() {
   const form = $('settings-form'), data = Object.fromEntries(new FormData(form));
@@ -283,8 +433,14 @@ $('sync').onclick=()=>{
   });
 };
 $('logout').onclick=()=>busy($('logout'),async()=>{
-  await api('logout',{}); config=null; current=null; lastResult=null; hinted=false;
-  $('answer').value=''; $('feedback').hidden=true; $('exercise').hidden=true; $('exercise-empty').hidden=false;
+  await api('logout',{}); config=null; current=null;
+  resetAnswer();
+  $('exercise').hidden=true; $('exercise-empty').hidden=false;
+  goalRun = null; goalSummaries = [];
+  $('goal-request').value = '';
+  $('goal-request').oninput();
+  renderGoalSummaries();
+  saveGoalRun();
   $('settings-form').reset(); $('sync-items').replaceChildren(); $('sync-status').textContent=''; showLogin();
 });
 $('generate').onchange=()=>{newGeneration=$('generate').checked; syncExerciseOptions();};

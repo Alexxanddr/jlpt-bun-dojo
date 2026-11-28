@@ -13,6 +13,11 @@ It is practice software, not an official certification or a complete N5 syllabus
    reviewed local sentence, or request an AI sentence at easy, standard, or challenging
    difficulty. Easy is short/single-clause; standard is natural; challenging combines
    two N5 ideas while remaining in local scope.
+   An optional Italian or English goal in new or targeted practice enables AI generation.
+   The browser previews an editable interpretation before starting. A particle goal defaults
+   to four or five occurrences in one sentence with repetitions allowed. A distinct-particle
+   goal requires a different form for every occurrence. A こ・そ・あ・ど goal requires a
+   demonstrative. Learners can combine the two focuses.
 2. **Answer:** enter 1–500 Japanese characters. Optionally reveal one to three reference
    translations. Submit once; repeating the same exercise returns the stored result.
 3. **Feedback:** see acceptance, four 0–100 AI dimensions, deterministic findings,
@@ -39,7 +44,14 @@ It is practice software, not an official certification or a complete N5 syllabus
 - Reviewed prompts can be filtered by category; missing filters/reviews return no exercise.
 - A missing IT/EN translation is generated from the stored Japanese reference.
 - AI generation is valid only for free or targeted modes. Targeted mode always generates.
-- Wrong prompt language, out-of-scope references, or absent weakness targets are retried;
+- Every reference in focused practice must satisfy the confirmed goal. Synchronized,
+  compatible N5 weaknesses are optional in focused practice. Feedback reports whether the
+  answer met the goal separately from translation acceptance.
+- A focused session remains active as the learner requests another sentence and after
+  reload in the same tab. Ending the session or successfully generating with a changed
+  goal saves the previous goal and its started, corrected, and goal-met counts. The tab
+  retains these summaries across reload and clears them on sign-out.
+- Wrong prompt language, out-of-scope references, or absent required weakness targets are retried;
   final failure saves no generated exercise.
 - A deterministic error can reject an answer the model accepted. Scope observations cannot.
 - Revealing a hint caps scheduling quality at 2, even if the client omits that fact later.

@@ -35,18 +35,17 @@ sequenceDiagram
   participant MCP
   participant AI
   UI->>API: POST /api/exercises
-  API->>DB: select reviewed base + grammar + local sets
-  opt targeted
+  API->>DB: select reviewed base or goal-specific grammar + local sets
+  opt targeted or focused with MCP enabled
     API->>MCP: use synchronized in-memory weaknesses
     API->>API: N5 filter, balance, compact
   end
-  opt generate, targeted, or missing translation
+  opt generate, targeted, focused, or missing translation
     API->>AI: strict Generated schema
-    API->>API: language, target, kanji/vocabulary checks; retry
-    API->>DB: store unreviewed generated sentence
+    API->>API: language, target, goal, kanji/vocabulary checks; retry
   end
-  API->>DB: store opaque exercise and server references
-  API-->>UI: prompt, grammar, attribution, weakness facts
+  API->>DB: store exercise, references, optional goal, and any new sentence
+  API-->>UI: prompt, grammar, attribution, weakness facts, optional goal
 ```
 
 ## Evaluation lifecycle
@@ -60,7 +59,7 @@ sequenceDiagram
   participant AI
   UI->>API: POST /api/answers
   API->>DB: load exercise or prior result
-  API->>Local: NFKC, Sudachi, scope and duplicate-particle checks
+  API->>Local: NFKC, Sudachi, scope, duplicate-particle and goal checks
   API->>AI: prompt + answer + grammar + checks
   AI-->>API: strict Evaluation schema
   API->>API: hard-error override, quality, hint cap, SM-2

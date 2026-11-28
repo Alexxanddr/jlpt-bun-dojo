@@ -36,7 +36,7 @@ def test_sm2():
 def test_seed_idempotent(client):
     initialize()
     with connect() as db:
-        assert db.execute("SELECT COUNT(*) FROM grammar").fetchone()[0] == 24
+        assert db.execute("SELECT COUNT(*) FROM grammar").fetchone()[0] == 26
         assert db.execute("SELECT COUNT(*) FROM sentences").fetchone()[0] == 26
 
 

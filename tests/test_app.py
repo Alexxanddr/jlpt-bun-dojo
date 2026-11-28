@@ -299,3 +299,46 @@ def test_partial_mcp_sync_keeps_successful_source_usable(authenticated, monkeypa
     response = authenticated.post("/api/mcp/sync", json={})
     assert response.json() == {"items": [item], "unavailable": ["bunpro"]}
     assert authenticated.post("/api/exercises", json={"mode": "targeted"}).status_code == 200
+
+
+def test_focused_generation_enforces_goal_and_only_keeps_compatible_weaknesses(authenticated, monkeypatch):
+    monkeypatch.setattr(module, "weakness_cache", {"items": [
+        {"source": "bunpro", "evidence": {"subject_type": "grammar", "title": "と", "slug": "to", "level": "N5"}},
+        {"source": "bunpro", "evidence": {"subject_type": "grammar", "title": "です", "level": "N5"}},
+        {"source": "wanikani", "evidence": {"subject_type": "vocabulary", "characters": "本"}},
+        {"source": "wanikani", "evidence": {"subject_type": "vocabulary", "characters": "学生"}},
+    ]})
+    config = authenticated.get("/api/settings").json()["settings"]
+    config["mcp_enabled"] = True
+    authenticated.put("/api/settings", json=config)
+    goal = {"particles": {"minimum": 4, "maximum": 5, "distinct": True}, "demonstratives": True}
+    calls = []
+
+    async def structured(self, purpose, schema, instructions, data):
+        if purpose == "evaluation":
+            assert data["checks"]["goal"]["target"] == goal
+            return evaluation()
+        calls.append(data)
+        assert data["practice_goal"] == goal
+        assert [w["target"] for w in data["weaknesses"]] == ["と", "本", "学生"]
+        refs = ["この本は私の家の机の上にあります。"] if len(calls) == 1 else ["私はこの本を家で友達と読みます。"]
+        return Generated(prompt="Leggo questo libro a casa con un amico.", references=refs)
+
+    monkeypatch.setattr(AIClient, "structured", structured)
+    response = authenticated.post("/api/exercises", json={"goal": goal, "category": "verbs"})
+    assert response.status_code == 200, response.text
+    exercise = response.json()
+    assert exercise["goal"] == goal
+    assert [w["target"] for w in exercise["weaknesses"]] == ["と", "本"]
+    assert calls[1]["validation_issues"][0]["code"] == "generated_missed_goal"
+    assert calls[1]["validation_issues"][0]["particles"] == ["は", "の", "の", "の", "に"]
+    assert "references" not in exercise
+
+    response = authenticated.post("/api/answers", json={
+        "exercise_id": exercise["id"], "answer": "私は家で本を読みます。私は学生です。",
+    })
+    assert response.status_code == 200, response.text
+    checks = response.json()["checks"]
+    assert checks["goal"]["particles"] == ["は", "で", "を", "は"]
+    assert not checks["goal"]["single_sentence"] and not checks["goal"]["met"]
+    assert authenticated.post("/api/exercises", json={"mode": "review", "goal": goal}).status_code == 422

@@ -12,7 +12,7 @@ Applied migrations are immutable; changes require a new numbered file.
 | `migrations` | `name TEXT PRIMARY KEY` | Applied migration filenames. |
 | `grammar` | `id TEXT PK`; non-null `category`, `title_it`, `title_en`, `description_it`, `description_en`, `pattern` | Reviewed teaching points. |
 | `sentences` | `id TEXT PK`; `grammar_id TEXT NOT NULL FK grammar`; nullable `prompt_it`, `prompt_en`; non-null JSON `refs`, `attribution` | Reviewed/imported/generated prompts and hidden references. |
-| `exercises` | `id TEXT PK`; `sentence_id TEXT NOT NULL FK sentences`; non-null `language`, `prompt`, JSON `refs`, `mode`, JSON `context` default `[]`, `created_at REAL`; `hinted INTEGER NOT NULL DEFAULT 0` | One presented exercise snapshot. |
+| `exercises` | `id TEXT PK`; `sentence_id TEXT NOT NULL FK sentences`; non-null `language`, `prompt`, JSON `refs`, `mode`, JSON `context` default `[]`, `created_at REAL`; `hinted INTEGER NOT NULL DEFAULT 0`; nullable JSON `goal` | One presented exercise snapshot. |
 | `attempts` | `id INTEGER PK`; `exercise_id TEXT NOT NULL UNIQUE FK exercises`; non-null `answer`, JSON `result`, `quality`, `hinted`, `created_at` | Idempotent evaluated answer. Index: `attempts_created(created_at)`. |
 | `reviews` | `sentence_id TEXT PK FK sentences`; non-null `repetitions`, `interval_days`, `ease`, `due` | Current SM-2 state per sentence. |
 | `journal` | `grammar_id TEXT PK FK grammar`; non-null JSON `observations`, `updated_at`, `resolved DEFAULT 0` | Latest actionable observation per grammar point. |
@@ -31,7 +31,8 @@ as `REAL`. JSON shapes are application contracts rather than SQLite constraints.
 
 `seed.json` contains arrays `grammar`, `sentences`, `vocabulary`, and `kanji`.
 It currently has 24 reviewed grammar rows, 24 original bilingual sentences, 172
-starter vocabulary strings, and 116 starter kanji. `INSERT OR IGNORE` makes startup
+starter vocabulary strings, and 116 starter kanji. Migration 004 adds two teaching points
+used by focused generation. `INSERT OR IGNORE` makes startup
 seeding additive and preserves user history. The bundled manifest then imports four
 verified sources, producing 26 total sentences, 1,094 dictionary records, and 115
 KANJIDIC records in the tested database. Formats, hashes, licenses, TSV rules, and
@@ -50,6 +51,6 @@ caps quality at 2. See [grading](GRADING.md) for score-to-quality mapping.
 
 History is the newest 100 attempts joined with prompt, language, and grammar ID.
 The stored `result` preserves local checks, AI result, final acceptance, grammar,
-weakness context, quality, and optional next-review timestamp. Journal upserts the
+weakness context, quality, optional local goal observations, and optional next-review timestamp. Journal upserts the
 latest result when an answer is rejected or has suggestions/hard errors and resets
 `resolved` to false; resolving changes only that flag.

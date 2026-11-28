@@ -17,7 +17,9 @@ from trainer.ai import AIClient, AIError, endpoint_url
 from trainer.db import connect, initialize
 from trainer.grading import deterministic, sm2
 from trainer.mcp_client import all_weaknesses, n5_weaknesses, study_weaknesses
-from trainer.models import AnswerRequest, ExerciseRequest, Settings
+from trainer.models import AnswerRequest, ExerciseRequest, PracticeGoal, Settings
+from trainer.practice_goal import compatible_weaknesses, goal_progress, used_weaknesses
+from trainer.tokenizer import tokenize
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -216,69 +218,82 @@ async def mcp_sync():
 @app.post("/api/exercises")
 async def exercise(value: ExerciseRequest):
     config = load_settings()
-    if value.generate and value.mode not in {"new", "targeted"}:
+    goal = value.goal
+    if (value.generate or goal) and value.mode not in {"new", "targeted"}:
         raise HTTPException(422, "generation_requires_new")
+    generate = bool(goal or value.generate or value.mode == "targeted")
     with connect() as db:
-        params: list = []
-        where = ""
-        if value.category:
-            where = " AND g.category=?"
-            params.append(value.category)
-        if value.mode in {"review", "cram"}:
-            sql = ("SELECT s.* FROM sentences s JOIN grammar g ON g.id=s.grammar_id "
-                   "JOIN reviews r ON r.sentence_id=s.id WHERE 1=1" + where)
-            if value.mode == "review":
-                sql += " AND r.due<=?"
-                params.append(time.time())
-            sql += " ORDER BY r.due LIMIT 1"
+        if goal:
+            grammar_id = "particle-practice" if goal.particles else "demonstrative-practice"
+            grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (grammar_id,)).fetchone())
+            sentence, prompt, refs = {}, None, []
         else:
-            sql = ("SELECT s.* FROM sentences s JOIN grammar g ON g.id=s.grammar_id "
-                   "WHERE s.id NOT LIKE 'generated-%'" + where + " ORDER BY RANDOM() LIMIT 1")
-        row = db.execute(sql, params).fetchone()
-        if row is None:
-            raise HTTPException(404, "no_exercises")
-        sentence = dict(row)
-        grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (sentence["grammar_id"],)).fetchone())
-    context = weakness_cache["items"] if config.mcp_enabled and value.mode == "targeted" else []
-    if value.mode == "targeted" and not context:
+            params: list = []
+            where = ""
+            if value.category:
+                where = " AND g.category=?"
+                params.append(value.category)
+            if value.mode in {"review", "cram"}:
+                sql = ("SELECT s.* FROM sentences s JOIN grammar g ON g.id=s.grammar_id "
+                       "JOIN reviews r ON r.sentence_id=s.id WHERE 1=1" + where)
+                if value.mode == "review":
+                    sql += " AND r.due<=?"
+                    params.append(time.time())
+                sql += " ORDER BY r.due LIMIT 1"
+            else:
+                sql = ("SELECT s.* FROM sentences s JOIN grammar g ON g.id=s.grammar_id "
+                       "WHERE s.id NOT LIKE 'generated-%'" + where + " ORDER BY RANDOM() LIMIT 1")
+            row = db.execute(sql, params).fetchone()
+            if row is None:
+                raise HTTPException(404, "no_exercises")
+            sentence = dict(row)
+            grammar = dict(db.execute("SELECT * FROM grammar WHERE id=?", (sentence["grammar_id"],)).fetchone())
+            refs = json.loads(sentence["refs"])
+            prompt = sentence[f"prompt_{value.language}"]
+    context = weakness_cache["items"] if config.mcp_enabled and (goal or value.mode == "targeted") else []
+    if not goal and value.mode == "targeted" and not context:
         raise HTTPException(409, "sync_weaknesses_first")
-    refs = json.loads(sentence["refs"])
-    prompt = sentence[f"prompt_{value.language}"]
-    if not prompt or value.generate or value.mode == "targeted":
+    if not prompt or generate:
         with connect() as db:
             vocab = {r[0] for r in db.execute("SELECT term FROM n5_vocab")}
             kanji = {r[0] for r in db.execute("SELECT literal FROM n5_kanji")}
-        if value.mode == "targeted":
-            context = study_weaknesses(n5_weaknesses(context, vocab, kanji))
-            if not context:
+        if context:
+            context = study_weaknesses(n5_weaknesses(context, vocab, kanji), prefer_bunpro_title=bool(goal))
+            if goal:
+                context = compatible_weaknesses(goal, context)
+            elif not context:
                 raise HTTPException(409, "no_n5_weaknesses")
         async with ai_lock:
             generated = await AIClient(config).generate(value.language, grammar, context,
-                reference=refs if not prompt and not value.generate and value.mode != "targeted" else None,
+                reference=None if generate else refs,
                 difficulty=value.difficulty, allowed_kanji="".join(sorted(kanji)),
-                allowed_vocabulary=sorted(vocab))
+                allowed_vocabulary=sorted(vocab), **({"goal": goal} if goal else {}))
         prompt, refs = generated.prompt, generated.references
         if any(deterministic(ref, refs, vocab, kanji, grammar["pattern"])["findings"] for ref in refs):
             logger.warning("Generation rejected by N5 checks after adapter validation")
             raise HTTPException(422, "generated_outside_dataset")
-        if value.generate or value.mode == "targeted":
+        if goal:
+            context = used_weaknesses(context, [tokenize(ref) for ref in refs])
+        if generate:
             sentence["id"] = "generated-" + secrets.token_hex(12)
             sentence["attribution"] = "AI-generated; unreviewed"
-            with connect() as db:
-                db.execute("INSERT INTO sentences VALUES (?,?,?,?,?,?)", (
-                    sentence["id"], grammar["id"], prompt if value.language == "it" else None,
-                    prompt if value.language == "en" else None, json.dumps(refs), sentence["attribution"]))
         else:
             # Translation belongs to this exercise; keep the original review identity and references.
             refs = json.loads(sentence["refs"])
             sentence["attribution"] += "; AI-translated prompt; unreviewed"
     eid = secrets.token_hex(16)
     with connect() as db:
-        db.execute("INSERT INTO exercises(id,sentence_id,language,prompt,refs,mode,context,created_at) VALUES (?,?,?,?,?,?,?,?)", (
+        if generate:
+            db.execute("INSERT INTO sentences VALUES (?,?,?,?,?,?)", (
+                sentence["id"], grammar["id"], prompt if value.language == "it" else None,
+                prompt if value.language == "en" else None, json.dumps(refs), sentence["attribution"]))
+        db.execute("INSERT INTO exercises(id,sentence_id,language,prompt,refs,mode,context,created_at,goal) "
+                   "VALUES (?,?,?,?,?,?,?,?,?)", (
             eid, sentence["id"], value.language, prompt, json.dumps(refs), value.mode,
-            json.dumps(context), time.time()))
+            json.dumps(context), time.time(), goal.model_dump_json() if goal else None))
     return {"id": eid, "prompt": prompt, "grammar": grammar, "language": value.language,
-            "difficulty": value.difficulty, "weaknesses": context, "attribution": sentence["attribution"]}
+            "difficulty": value.difficulty, "weaknesses": context, "attribution": sentence["attribution"],
+            **({"goal": goal.model_dump()} if goal else {})}
 
 
 @app.get("/api/exercises/{exercise_id}/hint")
@@ -310,6 +325,9 @@ async def answer(value: AnswerRequest):
             vocab = {r[0] for r in db.execute("SELECT term FROM n5_vocab")}
             kanji = {r[0] for r in db.execute("SELECT literal FROM n5_kanji")}
         checks = deterministic(value.answer, json.loads(e["refs"]), vocab, kanji, grammar["pattern"])
+        if e["goal"]:
+            goal = PracticeGoal.model_validate_json(e["goal"])
+            checks["goal"] = {"target": goal.model_dump(), **goal_progress(goal, checks["tokens"])}
         evaluation = await AIClient(load_settings()).evaluate(e["language"], e["prompt"], value.answer,
                                                               grammar, checks)
         hard_errors = [f for f in checks["findings"] if f["severity"] == "error"]

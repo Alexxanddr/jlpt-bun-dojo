@@ -4,6 +4,10 @@ All notable changes to JLPT Bun Dojo are documented here.
 
 ## Unreleased
 
+- Add editable practice goals in Italian and English for particles and こ・そ・あ・ど
+  demonstratives. Resume the current goal after reload and keep summaries when changing
+  or ending focused sessions.
+
 - Add persistent light, dark and system appearance modes.
 - Keep the selected interface language across reloads and synchronize explicit settings saves.
 

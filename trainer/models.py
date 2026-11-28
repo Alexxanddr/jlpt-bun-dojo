@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Language = Literal["it", "en"]
 Score = Annotated[int, Field(strict=True, ge=0, le=100)]
@@ -34,11 +34,35 @@ class Evaluation(StrictModel):
     valid_variants: Annotated[list[Text], Field(max_length=3)]
 
 
+class ParticleGoal(StrictModel):
+    minimum: int = Field(default=4, strict=True, ge=1, le=20)
+    maximum: int = Field(default=5, strict=True, ge=1, le=20)
+    distinct: bool = False
+
+    @model_validator(mode="after")
+    def validate_range(self):
+        if self.minimum > self.maximum:
+            raise ValueError("Invalid particle range")
+        return self
+
+
+class PracticeGoal(StrictModel):
+    particles: ParticleGoal | None = None
+    demonstratives: bool = False
+
+    @model_validator(mode="after")
+    def validate_focus(self):
+        if self.particles is None and not self.demonstratives:
+            raise ValueError("A practice goal needs a focus")
+        return self
+
+
 class ExerciseRequest(StrictModel):
     language: Language = "it"
     category: str = Field(default="", max_length=60)
     mode: Literal["new", "review", "cram", "targeted"] = "new"
     generate: bool = False
+    goal: PracticeGoal | None = None
     difficulty: Literal["easy", "standard", "challenging"] = "standard"
 
 
